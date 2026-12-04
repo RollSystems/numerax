@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>NumeraX</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Crect width=%2248%22 height=%2248%22 rx=%2211%22 fill=%22%2314213d%22/%3E%3Cpath d=%22M12 35V13l15 22V13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M33 29l8 8M41 29l-8 8%22 stroke=%22%23f0b955%22 stroke-width=%223.5%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
@@ -38,6 +39,21 @@ nav button[aria-pressed="true"]{background:var(--acc);color:var(--acct);border-c
 .wl b{font:700 17px "Barlow Semi Condensed",sans-serif}
 .chip{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px}
 .on{background:var(--okbg);color:var(--ok)}.off{background:var(--badbg);color:var(--bad)}
+.draws{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.draw{text-align:left;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:9px 10px;cursor:pointer;font:inherit}
+.draw b{font:700 18px "Barlow Semi Condensed",sans-serif;display:block}
+.draw[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.draw[disabled]{opacity:.55;cursor:not-allowed}
+.soon{background:var(--warnbg);color:var(--warn)}
+.snav{display:flex;gap:6px;margin-bottom:12px}
+.snav button{flex:1;padding:9px 6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font:600 15px Barlow,sans-serif;cursor:pointer}
+.snav button[aria-pressed="true"]{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:15px}td.r{text-align:right}
+.num{font:700 20px "Barlow Semi Condensed",sans-serif}
+.x{background:none;border:0;color:var(--bad);cursor:pointer;font-size:18px}
+.tot{display:flex;justify-content:space-between;font-weight:600;padding-top:8px}
+.wl span{color:var(--mute);font-size:13px}
 .hide{display:none}
 </style>
 </head>
@@ -74,7 +90,35 @@ nav button[aria-pressed="true"]{background:var(--acc);color:var(--acct);border-c
   </header>
   <nav id="nav"></nav>
 
-  <section id="v-sell" class="hide"><div class="card"><h2 style="font-size:18px">Vender</h2><p class="sub">Se construye en la parte 2: boletos, anulaciones y WhatsApp.</p></div></section>
+  <section id="v-sell" class="hide">
+    <div class="snav"><button id="sT" aria-pressed="true">Vender</button><button id="sB" aria-pressed="false">Boletos vendidos</button></div>
+    <div id="sell1">
+      <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Sorteos de hoy</h2><div class="draws" id="draws"></div></div>
+      <div class="card">
+        <div class="sub" id="selLbl" style="margin-bottom:8px">Elige un sorteo para vender.</div>
+        <div class="row">
+          <div><label for="n">Número</label><input id="n" inputmode="numeric" maxlength="3" placeholder="01 a 100" autocomplete="off"></div>
+          <div><label for="a">Monto (Q)</label><input id="a" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        <button class="go" id="add" disabled>Agregar al boleto</button>
+        <div class="msg" id="smsg" role="status"></div>
+      </div>
+      <div class="card hide" id="miniCart"><div class="tot" style="padding:0;align-items:center;gap:8px"><span id="miniTxt"></span><span style="display:flex;gap:6px"><button class="sm" id="miniView">Ver</button><button class="sm" id="miniEmit" style="background:var(--acc);color:var(--acct);border-color:var(--acc)">Emitir</button></span></div></div>
+    </div>
+    <div id="sell2" class="hide">
+      <div class="card hide" id="cartCard">
+        <h2 style="font-size:18px;margin-bottom:6px">Boleto en preparación</h2>
+        <div style="overflow-x:auto"><table><tbody id="cartRows"></tbody></table></div>
+        <div class="tot"><span id="cartCnt"></span><span id="cartTot"></span></div>
+        <button class="go" id="emit">Emitir boleto</button>
+      </div>
+      <div class="card">
+        <h2 style="font-size:18px;margin-bottom:6px">Boletos vendidos de hoy</h2>
+        <div class="msg err" id="tmsg" role="alert" style="min-height:0"></div>
+        <div id="tickets" class="wgrid" style="grid-template-columns:repeat(auto-fill,minmax(175px,1fr))"></div>
+      </div>
+    </div>
+  </section>
   <section id="v-sum" class="hide"><div class="card"><h2 style="font-size:18px">Resumen</h2><p class="sub">Se construye en la parte 3: día, semana, mes y PDF.</p></div></section>
   <section id="v-acct" class="hide"><div class="card"><h2 style="font-size:18px">Cuentas</h2><p class="sub">Se construye en la parte 3: saldos, entregas y pagos.</p></div></section>
   <section id="v-res" class="hide"><div class="card"><h2 style="font-size:18px">Resultados</h2><p class="sub">Se construye en la parte 3: números ganadores.</p></div></section>
@@ -118,10 +162,11 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 let me = null, tabNow = null, idleTimer = null;
+let cart = [], DRAWS = [], SET = { close_minutes: 10 }, tickets = [], sel = null, armed = "";
 
 // ---------- Vistas ----------
 function showLogin(msg) {
-  me = null; clearTimeout(idleTimer);
+  me = null; clearTimeout(idleTimer); cart = []; tickets = []; sel = null; armed = "";
   $("app").classList.add("hide"); $("login").classList.remove("hide");
   $("lmsg").textContent = msg || ""; $("lp").value = "";
 }
@@ -152,7 +197,7 @@ async function enter() {
   const { data: prof, error } = await sb.from("profiles").select("id,full_name,username,role,active,commission_pct").eq("id", user.id).maybeSingle();
   if (error || !prof) { await sb.auth.signOut(); return showLogin("No se pudo cargar tu perfil."); }
   if (!prof.active) { await sb.auth.signOut(); return showLogin("Tu cuenta está deshabilitada. Habla con el administrador."); }
-  me = prof;
+  me = prof; await loadBase();
   $("whoLbl").textContent = (me.role === "admin" ? "Administrador" : me.full_name);
   buildNav(); showApp(); tab(me.role === "admin" ? "sellers" : "sell");
   armIdle(); tick();
@@ -182,6 +227,7 @@ function tab(t) {
   document.querySelectorAll("#app section").forEach((s) => s.classList.toggle("hide", s.id !== "v-" + t));
   document.querySelectorAll("#nav button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t));
   if (t === "sellers") loadSellers();
+  if (t === "sell") sellShow();
 }
 
 // ---------- Reloj ----------
@@ -190,7 +236,7 @@ function tick() {
   $("clock").textContent = n.toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" });
   $("dateLbl").textContent = `${DAYS[n.getDay()]} ${n.getDate()}/${n.getMonth() + 1}/${n.getFullYear()}`;
 }
-setInterval(() => { if (me) tick(); }, 15000);
+setInterval(() => { if (me) { tick(); if (tabNow === "sell" && document.activeElement.tagName !== "INPUT") { drawsHtml(); ticketsHtml(); } } }, 15000);
 
 // ---------- Vendedores (administrador) ----------
 async function callFn(body) {
@@ -273,6 +319,135 @@ $("sellerList").addEventListener("change", async (e) => {
   msg.className = error ? "msg err" : "msg okc";
   msg.textContent = error ? "No se pudo guardar." : "Comisión guardada (aplica a boletos nuevos).";
 });
+
+// ---------- VENDER (parte 2) ----------
+const Q = (v) => "Q" + (Math.round(v * 100) / 100).toLocaleString("es-GT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const gt = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Guatemala" }));
+const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const hm = (t) => { const [h, m] = String(t).split(":"); return { h: +h, m: +m }; };
+const hlabel = (t) => { const { h, m } = hm(t); return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + " " + (h >= 12 ? "pm" : "am"); };
+const pad = (n) => (+n < 100 ? String(+n).padStart(2, "0") : "100");
+const norm = (v) => { v = String(v).trim(); if (!/^\d{1,3}$/.test(v) || +v < 1 || +v > 100) return null; return +v; };
+const drawById = (id) => DRAWS.find((d) => d.id === id);
+const dname = (id) => { const d = drawById(id); return d ? d.lottery + " " + hlabel(d.draw_time) : "Sorteo"; };
+function minsLeft(d) { const n = gt(), { h, m } = hm(d.draw_time); const c = new Date(n.getFullYear(), n.getMonth(), n.getDate(), h, m - SET.close_minutes); return Math.ceil((c - n) / 60000); }
+const isOpen = (id) => { const d = drawById(id); return !!d && d.active && d.days.includes(gt().getDay()) && minsLeft(d) > 0; };
+const canVoid = (id) => { const d = drawById(id); return !!d && minsLeft(d) > 0; };   // el servidor también lo valida
+
+async function loadBase() {
+  const [d, s] = await Promise.all([
+    sb.from("draws").select("id,lottery,draw_time,days,active"),
+    sb.from("settings").select("close_minutes").eq("id", 1).maybeSingle(),
+  ]);
+  DRAWS = d.data || []; SET = s.data || { close_minutes: 10 };
+}
+
+function say(t, bad) { const e = $("smsg"); e.textContent = t; e.className = "msg " + (bad ? "err" : "okc"); }
+function sub(t) {
+  $("sell1").classList.toggle("hide", t !== "T"); $("sell2").classList.toggle("hide", t !== "B");
+  $("sT").setAttribute("aria-pressed", t === "T"); $("sB").setAttribute("aria-pressed", t === "B");
+}
+$("sT").onclick = () => sub("T"); $("sB").onclick = () => sub("B");
+
+function sellShow() { drawsHtml(); cartHtml(); loadTickets(); }
+
+function drawsHtml() {
+  const dow = gt().getDay();
+  const ds = DRAWS.filter((d) => d.active && d.days.includes(dow))
+    .sort((a, b) => String(a.draw_time).localeCompare(String(b.draw_time)) || a.lottery.localeCompare(b.lottery));
+  $("draws").innerHTML = ds.map((d) => {
+    const m = minsLeft(d), k = m <= 0 ? "off" : m <= 30 ? "soon" : "on", t = m <= 0 ? "Cerrado" : m <= 30 ? `Cierra en ${m} min` : "Abierto";
+    return `<button class="draw" data-id="${esc(d.id)}" ${m <= 0 ? "disabled " : ""}aria-pressed="${sel === d.id}"><b>${esc(d.lottery)}</b>${hlabel(d.draw_time)}<br><span class="chip ${k}">${t}</span></button>`;
+  }).join("") || '<div class="sub">No hay sorteos programados hoy.</div>';
+  if (sel && !isOpen(sel)) { sel = null; fmt(); }
+}
+function fmt() {
+  const d = sel && drawById(sel);
+  $("add").disabled = !d;
+  $("selLbl").textContent = d ? `Vendiendo: ${d.lottery} · ${hlabel(d.draw_time)}` : "Elige un sorteo para vender.";
+}
+$("draws").onclick = (e) => { const b = e.target.closest(".draw"); if (!b || b.disabled) return; sel = b.dataset.id; drawsHtml(); fmt(); $("n").focus(); };
+
+// ----- Boleto en preparación -----
+function cartHtml() {
+  const t = cart.reduce((a, l) => a + l.amount, 0);
+  $("cartCard").classList.toggle("hide", !cart.length);
+  $("cartRows").innerHTML = cart.map((l, i) => `<tr><td>${esc(dname(l.draw_id))}</td><td class="num">${pad(l.num)}</td><td class="r">${Q(l.amount)}</td><td class="r"><button class="x" data-cx="${i}" aria-label="Quitar línea">×</button></td></tr>`).join("");
+  $("cartCnt").textContent = cart.length + " líneas"; $("cartTot").textContent = Q(t);
+  $("miniCart").classList.toggle("hide", !cart.length);
+  $("miniTxt").textContent = `Boleto en preparación: ${cart.length} líneas · ${Q(t)}`;
+}
+function addLine() {
+  if (!sel || !isOpen(sel)) { say("Elige un sorteo abierto.", 1); drawsHtml(); return; }
+  const n = norm($("n").value), a = Math.round(parseFloat(String($("a").value).replace(",", ".")) * 100) / 100;
+  if (!n) return say("Escribe un número del 01 al 100.", 1);
+  if (!(a > 0)) return say("Escribe un monto mayor a 0.", 1);
+  cart.push({ draw_id: sel, num: n, amount: a });
+  say(`Agregado: ${pad(n)} por ${Q(a)} en ${dname(sel)}`);
+  $("n").value = ""; $("a").value = ""; $("n").focus(); cartHtml();
+}
+$("add").onclick = addLine;
+["n", "a"].forEach((i) => $(i).addEventListener("keydown", (e) => { if (e.key === "Enter") addLine(); }));
+$("cartRows").onclick = (e) => { const i = e.target.getAttribute("data-cx"); if (i === null) return; cart.splice(+i, 1); cartHtml(); };
+
+async function emit() {
+  if (!cart.length) return;
+  const bad = [...new Set(cart.filter((l) => !isOpen(l.draw_id)).map((l) => dname(l.draw_id)))];
+  if (bad.length) return say("Ya cerró: " + bad.join(", ") + ". Quita esas líneas para emitir.", 1);
+  ["emit", "miniEmit"].forEach((i) => ($(i).disabled = true));
+  const { data, error } = await sb.rpc("issue_ticket", { p_lines: cart });
+  ["emit", "miniEmit"].forEach((i) => ($(i).disabled = false));
+  if (error) { say(error.message, 1); sub("T"); return; }
+  const r = Array.isArray(data) ? data[0] : data;
+  cart = []; cartHtml(); await loadTickets();
+  say(`Boleto #${r.out_seq} (${r.out_code}) emitido.`); sub("B");
+}
+$("emit").onclick = emit; $("miniEmit").onclick = emit; $("miniView").onclick = () => sub("B");
+
+// ----- Boletos vendidos de hoy -----
+const gtTime = (iso) => new Date(iso).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit", timeZone: "America/Guatemala" });
+async function loadTickets() {
+  const { data, error } = await sb.from("tickets")
+    .select("id,seq,code,created_at,ticket_lines(id,draw_id,num,amount,voided_at)")
+    .eq("seller_id", me.id).eq("ticket_date", ymd(gt())).order("seq", { ascending: false });
+  if (error) { $("tickets").innerHTML = '<div class="sub err" style="grid-column:1/-1">No se pudieron cargar los boletos.</div>'; return; }
+  tickets = data; ticketsHtml();
+}
+function ticketText(t) {
+  const live = t.ticket_lines.filter((l) => !l.voided_at); if (!live.length) return "";
+  const d = gt();
+  return `NumeraX · Boleto #${t.seq} (${t.code})\n${me.role === "admin" ? "Administrador" : me.full_name}\n${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} ${gtTime(t.created_at)}\n\n` +
+    live.map((l) => `${dname(l.draw_id)} · ${pad(l.num)} → ${Q(l.amount)}`).join("\n") +
+    `\n\nTotal: ${Q(live.reduce((a, l) => a + l.amount, 0))}\nMucha suerte`;
+}
+function ticketsHtml() {
+  const n = tickets.filter((t) => t.ticket_lines.some((l) => !l.voided_at)).length;
+  $("sB").textContent = "Boletos vendidos" + (n ? ` (${n})` : "");
+  $("tickets").innerHTML = tickets.map((t) => {
+    const ls = t.ticket_lines.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const live = ls.filter((l) => !l.voided_at), tot = live.reduce((a, l) => a + Number(l.amount), 0), none = !live.length, anyOpen = live.some((l) => canVoid(l.draw_id));
+    return `<div class="wcell"${none ? ' style="opacity:.65"' : ""}><div class="wl"><b style="font-size:20px">#${t.seq}</b><span>${esc(t.code)} · ${gtTime(t.created_at)}</span></div>` +
+      ls.map((l) => `<div class="sub" style="display:flex;justify-content:space-between;align-items:center;gap:4px;${l.voided_at ? "text-decoration:line-through" : ""}"><span>${esc(dname(l.draw_id))} · <b>${pad(l.num)}</b></span><span>${Q(Number(l.amount))}${!l.voided_at && canVoid(l.draw_id) ? ` <button class="x" style="font-size:15px;padding:0 3px" data-vl="${l.id}" data-vt="${t.id}" aria-label="Anular línea">${armed === "l:" + l.id ? "¿Anular?" : "×"}</button>` : ""}</span></div>`).join("") +
+      `<div style="font-weight:600;margin-top:4px">${none ? '<span class="chip off">Anulado</span>' : Q(tot)}</div>` +
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${none ? "" : `<a class="sm" style="text-decoration:none;color:var(--ink)" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(ticketText(t))}">WhatsApp</a><button class="sm" data-cp="${t.id}">Copiar</button>`}${anyOpen ? `<button class="sm" data-vt="${t.id}" data-all="1">${armed === "t:" + t.id ? "¿Seguro?" : "Anular"}</button>` : ""}</div></div>`;
+  }).join("") || '<div class="sub" style="grid-column:1/-1">Aún no has emitido boletos hoy.</div>';
+}
+function copyText(t, el) {
+  const ok = () => { const o = el.textContent; el.textContent = "Copiado"; setTimeout(() => (el.textContent = o), 1500); };
+  const fb = () => { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); ok(); } catch (_) {} ta.remove(); };
+  try { navigator.clipboard.writeText(t).then(ok, fb); } catch (_) { fb(); }
+}
+$("tickets").onclick = async (e) => {
+  const el = e.target.closest("[data-vl],[data-vt],[data-cp]"); if (!el) return;
+  const cp = el.getAttribute("data-cp"), vl = el.getAttribute("data-vl"), vt = el.getAttribute("data-vt");
+  if (cp) { const t = tickets.find((x) => x.id === cp); if (t) copyText(ticketText(t), el); return; }
+  const key = vl ? "l:" + vl : "t:" + vt;
+  if (armed !== key) { armed = key; ticketsHtml(); setTimeout(() => { if (armed === key) { armed = ""; ticketsHtml(); } }, 4000); return; }
+  armed = "";
+  const { error } = await sb.rpc("void_ticket", { p_ticket: vt, p_line: vl || null });
+  $("tmsg").textContent = error ? error.message : "";
+  await loadTickets();
+};
 
 // ---------- Arranque ----------
 (async () => {
