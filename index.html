@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>NumeraX</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#eef1f5;--card:#fff;--ink:#14213d;--mute:#5d6b82;--line:#d5dbe5;--ok:#1b7a4b;--okbg:#dff3e8;--warn:#9a5b00;--warnbg:#fdebc8;--bad:#b3261e;--badbg:#f8dcda;--acc:#14213d;--acct:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1624;--card:#18223a;--ink:#e8edf7;--mute:#98a6c0;--line:#2c3856;--ok:#5fd69a;--okbg:#14382a;--warn:#f0b955;--warnbg:#3b2d10;--bad:#ff8a80;--badbg:#401c1a;--acc:#e8edf7;--acct:#14213d}}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,sans-serif;margin:0}
+h1{font-size:28px;line-height:1.1;display:flex;align-items:center;gap:10px}
+.sub{color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:3px}
+input{width:100%;padding:10px;font:inherit;font-size:18px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.go{width:100%;margin-top:12px;padding:13px;border:0;border-radius:8px;background:var(--acc);color:var(--acct);font:700 17px Barlow,sans-serif;cursor:pointer}
+.go[disabled]{opacity:.5;cursor:wait}
+.sm{padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:600 14px Barlow,sans-serif;cursor:pointer}
+.msg{margin-top:8px;font-size:14px;min-height:20px}
+.err{color:var(--bad)}.okc{color:var(--ok)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.clock{font:700 34px/1 "Barlow Semi Condensed",sans-serif;text-align:right}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+nav button{flex:1 1 22%;padding:10px 4px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font:600 14px Barlow,sans-serif;cursor:pointer}
+nav button[aria-pressed="true"]{background:var(--acc);color:var(--acct);border-color:var(--acc)}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.wcell{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.wl{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:4px}
+.wl b{font:700 17px "Barlow Semi Condensed",sans-serif}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px}
+.on{background:var(--okbg);color:var(--ok)}.off{background:var(--badbg);color:var(--bad)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============ INICIO DE SESIÓN ============ -->
+<section id="login" class="card hide" style="margin-top:40px">
+  <h1 style="margin-bottom:6px">
+    <svg viewBox="0 0 48 48" width="40" height="40" role="img" aria-label="Logo NumeraX"><rect width="48" height="48" rx="11" fill="#14213d"/><path d="M12 35V13l15 22V13" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 29l8 8M41 29l-8 8" stroke="#f0b955" stroke-width="3.5" stroke-linecap="round"/></svg>NumeraX
+  </h1>
+  <p class="sub" style="margin:0 0 14px">Entra con tu usuario y tu clave.</p>
+  <form id="loginForm" autocomplete="on">
+    <label for="lu">Usuario</label>
+    <input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <label for="lp" style="margin-top:10px">Clave (PIN)</label>
+    <input id="lp" name="password" type="password" autocomplete="current-password" required>
+    <button class="go" id="lbtn" type="submit">Entrar</button>
+    <div class="msg err" id="lmsg" role="alert"></div>
+  </form>
+</section>
+
+<!-- ============ APLICACIÓN ============ -->
+<div id="app" class="hide">
+  <header>
+    <div>
+      <h1>
+        <svg viewBox="0 0 48 48" width="44" height="44" role="img" aria-label="Logo NumeraX"><rect width="48" height="48" rx="11" fill="var(--acc)"/><path d="M12 35V13l15 22V13" fill="none" stroke="var(--acct)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 29l8 8M41 29l-8 8" stroke="#f0b955" stroke-width="3.5" stroke-linecap="round"/></svg>NumeraX
+      </h1>
+      <div class="sub" id="dateLbl"></div>
+      <div class="sub"><span id="whoLbl"></span> · <button class="sm" id="logout" style="padding:2px 10px">Salir</button></div>
+    </div>
+    <div><div class="clock" id="clock">--:--</div><div class="sub" style="text-align:right">Hora de Guatemala</div></div>
+  </header>
+  <nav id="nav"></nav>
+
+  <section id="v-sell" class="hide"><div class="card"><h2 style="font-size:18px">Vender</h2><p class="sub">Se construye en la parte 2: boletos, anulaciones y WhatsApp.</p></div></section>
+  <section id="v-sum" class="hide"><div class="card"><h2 style="font-size:18px">Resumen</h2><p class="sub">Se construye en la parte 3: día, semana, mes y PDF.</p></div></section>
+  <section id="v-acct" class="hide"><div class="card"><h2 style="font-size:18px">Cuentas</h2><p class="sub">Se construye en la parte 3: saldos, entregas y pagos.</p></div></section>
+  <section id="v-res" class="hide"><div class="card"><h2 style="font-size:18px">Resultados</h2><p class="sub">Se construye en la parte 3: números ganadores.</p></div></section>
+  <section id="v-draws" class="hide"><div class="card"><h2 style="font-size:18px">Sorteos</h2><p class="sub">Se construye en la parte 4.</p></div></section>
+  <section id="v-cfg" class="hide"><div class="card"><h2 style="font-size:18px">Configuración</h2><p class="sub">Se construye en la parte 4: pagos, cierre, límite por número.</p></div></section>
+
+  <!-- Vendedores (completo en esta parte) -->
+  <section id="v-sellers" class="hide">
+    <div class="card">
+      <h2 style="font-size:18px;margin-bottom:8px">Agregar vendedor</h2>
+      <form id="newForm" autocomplete="off">
+        <div class="row">
+          <div><label for="nn">Nombre</label><input id="nn" maxlength="60" required></div>
+          <div><label for="nu">Usuario</label><input id="nu" maxlength="20" autocapitalize="none" spellcheck="false" placeholder="carlos" required></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div><label for="np">PIN de 6 dígitos</label><input id="np" inputmode="numeric" pattern="\d{6}" maxlength="6" required></div>
+          <div><label for="nc">Comisión (%)</label><input id="nc" inputmode="decimal" value="0" required></div>
+        </div>
+        <button class="go" id="nbtn" type="submit">Crear vendedor</button>
+        <div class="msg" id="nmsg" role="status"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2 style="font-size:18px;margin-bottom:8px">Vendedores</h2>
+      <div id="sellerList" class="wgrid"></div>
+    </div>
+  </section>
+</div>
+</main>
+
+<script>
+// ---------- Configuración ----------
+const SUPABASE_URL = "https://orzthvjqmnmuyrysddgj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_3f5Qb6H0312GYlxXTfuTsA_VtlGEKD4";   // clave pública: es normal que esté aquí
+const DOMAIN = "numerax.local";   // correo interno que se arma con el usuario (debe coincidir con la función admin-sellers)
+const IDLE_MIN = 30;              // minutos sin actividad antes de cerrar sesión (equipos compartidos)
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+let me = null, tabNow = null, idleTimer = null;
+
+// ---------- Vistas ----------
+function showLogin(msg) {
+  me = null; clearTimeout(idleTimer);
+  $("app").classList.add("hide"); $("login").classList.remove("hide");
+  $("lmsg").textContent = msg || ""; $("lp").value = "";
+}
+function showApp() { $("login").classList.add("hide"); $("app").classList.remove("hide"); }
+
+// ---------- Inicio de sesión ----------
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const u = $("lu").value.trim().toLowerCase(), p = $("lp").value;
+  $("lmsg").textContent = "";
+  if (!/^[a-z0-9._]{3,20}$/.test(u)) { $("lmsg").textContent = "Usuario o clave incorrectos."; return; }
+  $("lbtn").disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: `${u}@${DOMAIN}`, password: p });
+  $("lbtn").disabled = false;
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    $("lmsg").textContent = m.includes("banned") ? "Tu cuenta está deshabilitada. Habla con el administrador."
+      : (error.status === 429 || m.includes("rate")) ? "Demasiados intentos. Espera unos minutos."
+      : "Usuario o clave incorrectos.";
+    return;
+  }
+  await enter();
+});
+
+async function enter() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return showLogin();
+  const { data: prof, error } = await sb.from("profiles").select("id,full_name,username,role,active,commission_pct").eq("id", user.id).maybeSingle();
+  if (error || !prof) { await sb.auth.signOut(); return showLogin("No se pudo cargar tu perfil."); }
+  if (!prof.active) { await sb.auth.signOut(); return showLogin("Tu cuenta está deshabilitada. Habla con el administrador."); }
+  me = prof;
+  $("whoLbl").textContent = (me.role === "admin" ? "Administrador" : me.full_name);
+  buildNav(); showApp(); tab(me.role === "admin" ? "sellers" : "sell");
+  armIdle(); tick();
+}
+
+$("logout").onclick = async () => { await sb.auth.signOut(); showLogin(); };
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") showLogin(); });
+
+// ---------- Cierre por inactividad ----------
+function armIdle() {
+  clearTimeout(idleTimer);
+  if (!me) return;
+  idleTimer = setTimeout(async () => { await sb.auth.signOut(); showLogin("Sesión cerrada por inactividad."); }, IDLE_MIN * 60000);
+}
+["click", "keydown", "touchstart", "mousemove"].forEach((ev) => addEventListener(ev, () => { if (me) armIdle(); }, { passive: true }));
+
+// ---------- Navegación por rol ----------
+function buildNav() {
+  const admin = me.role === "admin";
+  const items = [["sell", "Vender"], ["sum", admin ? "Resumen" : "Mis ventas"], ["acct", admin ? "Cuentas" : "Mi cuenta"]];
+  if (admin) items.push(["res", "Resultados"], ["draws", "Sorteos"], ["sellers", "Vendedores"], ["cfg", "⚙ Configuración"]);
+  $("nav").innerHTML = items.map(([k, t]) => `<button data-t="${k}" aria-pressed="false">${t}</button>`).join("");
+}
+$("nav").addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (b) tab(b.dataset.t); });
+function tab(t) {
+  tabNow = t;
+  document.querySelectorAll("#app section").forEach((s) => s.classList.toggle("hide", s.id !== "v-" + t));
+  document.querySelectorAll("#nav button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t));
+  if (t === "sellers") loadSellers();
+}
+
+// ---------- Reloj ----------
+function tick() {
+  const n = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Guatemala" }));
+  $("clock").textContent = n.toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" });
+  $("dateLbl").textContent = `${DAYS[n.getDay()]} ${n.getDate()}/${n.getMonth() + 1}/${n.getFullYear()}`;
+}
+setInterval(() => { if (me) tick(); }, 15000);
+
+// ---------- Vendedores (administrador) ----------
+async function callFn(body) {
+  const { data, error } = await sb.functions.invoke("admin-sellers", { body });
+  if (error) {
+    let m = error.message || "Error";
+    try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (_) {}
+    throw new Error(m);
+  }
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+
+async function loadSellers() {
+  const box = $("sellerList");
+  box.innerHTML = '<div class="sub">Cargando…</div>';
+  const { data, error } = await sb.from("profiles").select("id,full_name,username,active,commission_pct").eq("role", "seller").order("full_name");
+  if (error) { box.innerHTML = '<div class="sub err">No se pudo cargar la lista.</div>'; return; }
+  box.innerHTML = data.length ? data.map((s) => `
+    <div class="wcell" data-id="${esc(s.id)}" style="${s.active ? "" : "opacity:.65"}">
+      <div class="wl"><b>${esc(s.full_name)}</b><span class="chip ${s.active ? "on" : "off"}">${s.active ? "Activo" : "Deshabilitado"}</span></div>
+      <div class="sub">usuario: ${esc(s.username)}</div>
+      <label style="margin-top:8px">Comisión (%)</label>
+      <input data-comm="${esc(s.id)}" inputmode="decimal" value="${esc(s.commission_pct)}" style="padding:6px 8px;font-size:17px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="sm" data-act="toggle" data-active="${s.active}">${s.active ? "Deshabilitar" : "Habilitar"}</button>
+        <button class="sm" data-act="pin">Cambiar PIN</button>
+      </div>
+      <div class="hide" data-pinbox style="margin-top:8px">
+        <input data-pin inputmode="numeric" maxlength="6" placeholder="Nuevo PIN (6 dígitos)" style="padding:6px 8px;font-size:17px">
+        <button class="sm" data-act="savepin" style="margin-top:6px">Guardar PIN</button>
+      </div>
+      <div class="msg" data-m style="min-height:0"></div>
+    </div>`).join("") : '<div class="sub">Aún no has creado vendedores.</div>';
+}
+
+$("newForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("nmsg"); m.className = "msg"; m.textContent = "";
+  const body = {
+    action: "create", full_name: $("nn").value.trim(), username: $("nu").value.trim().toLowerCase(),
+    pin: $("np").value, commission_pct: parseFloat(String($("nc").value).replace(",", ".")) || 0,
+  };
+  $("nbtn").disabled = true;
+  try {
+    await callFn(body);
+    m.className = "msg okc"; m.textContent = `Vendedor creado. Usuario: ${body.username}. Entrégale su PIN.`;
+    $("newForm").reset(); $("nc").value = "0"; loadSellers();
+  } catch (err) { m.className = "msg err"; m.textContent = err.message; }
+  $("nbtn").disabled = false;
+});
+
+$("sellerList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const cell = btn.closest(".wcell"), id = cell.dataset.id, msg = cell.querySelector("[data-m]");
+  msg.className = "msg"; msg.textContent = "";
+  try {
+    if (btn.dataset.act === "pin") { cell.querySelector("[data-pinbox]").classList.toggle("hide"); return; }
+    if (btn.dataset.act === "toggle") {
+      btn.disabled = true;
+      await callFn({ action: "set_active", user_id: id, active: btn.dataset.active !== "true" });
+      return loadSellers();
+    }
+    if (btn.dataset.act === "savepin") {
+      const pin = cell.querySelector("[data-pin]").value;
+      if (!/^\d{6}$/.test(pin)) throw new Error("El PIN debe tener 6 dígitos");
+      await callFn({ action: "reset_pin", user_id: id, pin });
+      cell.querySelector("[data-pin]").value = ""; cell.querySelector("[data-pinbox]").classList.add("hide");
+      msg.className = "msg okc"; msg.textContent = "PIN actualizado.";
+    }
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message; btn.disabled = false; }
+});
+
+$("sellerList").addEventListener("change", async (e) => {
+  const id = e.target.getAttribute("data-comm"); if (!id) return;
+  const v = parseFloat(String(e.target.value).replace(",", "."));
+  const msg = e.target.closest(".wcell").querySelector("[data-m]");
+  if (!(v >= 0 && v <= 100)) { msg.className = "msg err"; msg.textContent = "Entre 0 y 100"; return loadSellers(); }
+  const { error } = await sb.from("profiles").update({ commission_pct: v }).eq("id", id);
+  msg.className = error ? "msg err" : "msg okc";
+  msg.textContent = error ? "No se pudo guardar." : "Comisión guardada (aplica a boletos nuevos).";
+});
+
+// ---------- Arranque ----------
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await enter(); else showLogin();
+})();
+</script>
+</body>
+</html>
