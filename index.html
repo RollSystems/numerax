@@ -115,7 +115,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
         <h2 style="font-size:18px;margin-bottom:6px">Boleto en preparación</h2>
         <div style="overflow-x:auto"><table><tbody id="cartRows"></tbody></table></div>
         <div class="tot"><span id="cartCnt"></span><span id="cartTot"></span></div>
-        <div style="display:flex;gap:8px"><button class="go" id="emit" style="flex:2">Emitir boleto</button><button class="go" id="cancelCart" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
+        <button class="go" id="emit">Emitir boleto</button>
       </div>
       <div class="card">
         <h2 style="font-size:18px;margin-bottom:6px">Boletos vendidos de hoy</h2>
@@ -372,7 +372,7 @@ function sub(t) {
   $("sell1").classList.toggle("hide", t !== "T"); $("sell2").classList.toggle("hide", t !== "B");
   $("sT").setAttribute("aria-pressed", t === "T"); $("sB").setAttribute("aria-pressed", t === "B");
 }
-$("sT").onclick = () => { sel = null; drawsHtml(); fmt(); sub("T"); }; $("sB").onclick = () => sub("B");
+$("sT").onclick = () => sub("T"); $("sB").onclick = () => sub("B");
 
 function sellShow() { drawsHtml(); cartHtml(); loadTickets(); }
 
@@ -428,13 +428,6 @@ async function emit() {
   say(`Boleto #${r.out_seq} (${r.out_code}) emitido.`); sub("B");
 }
 $("emit").onclick = emit; $("miniEmit").onclick = emit; $("miniView").onclick = () => sub("B");
-let cancelArmed = false;
-$("cancelCart").onclick = () => {
-  const b = $("cancelCart");
-  if (!cancelArmed) { cancelArmed = true; b.textContent = "¿Descartar?"; setTimeout(() => { cancelArmed = false; b.textContent = "Cancelar"; }, 4000); return; }
-  cancelArmed = false; b.textContent = "Cancelar";
-  cart = []; cartHtml(); sel = null; drawsHtml(); fmt(); say("Boleto descartado."); sub("T");
-};
 
 // ----- Boletos vendidos de hoy -----
 const gtTime = (iso) => new Date(iso).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit", timeZone: "America/Guatemala" });
