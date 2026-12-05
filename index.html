@@ -8,6 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Crect width=%2248%22 height=%2248%22 rx=%2211%22 fill=%22%2314213d%22/%3E%3Cpath d=%22M12 35V13l15 22V13%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M33 29l8 8M41 29l-8 8%22 stroke=%22%23f0b955%22 stroke-width=%223.5%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 <style>
 :root{--bg:#eef1f5;--card:#fff;--ink:#14213d;--mute:#5d6b82;--line:#d5dbe5;--ok:#1b7a4b;--okbg:#dff3e8;--warn:#9a5b00;--warnbg:#fdebc8;--bad:#b3261e;--badbg:#f8dcda;--acc:#14213d;--acct:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1624;--card:#18223a;--ink:#e8edf7;--mute:#98a6c0;--line:#2c3856;--ok:#5fd69a;--okbg:#14382a;--warn:#f0b955;--warnbg:#3b2d10;--bad:#ff8a80;--badbg:#401c1a;--acc:#e8edf7;--acct:#14213d}}
@@ -54,6 +56,9 @@ td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:15px}td.r{text-
 .x{background:none;border:0;color:var(--bad);cursor:pointer;font-size:18px}
 .tot{display:flex;justify-content:space-between;font-weight:600;padding-top:8px}
 .wl span{color:var(--mute);font-size:13px}
+th{color:var(--mute);font-weight:500;font-size:13px;text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}th.r{text-align:right}
+select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
 .hide{display:none}
 </style>
 </head>
@@ -110,7 +115,7 @@ td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:15px}td.r{text-
         <h2 style="font-size:18px;margin-bottom:6px">Boleto en preparación</h2>
         <div style="overflow-x:auto"><table><tbody id="cartRows"></tbody></table></div>
         <div class="tot"><span id="cartCnt"></span><span id="cartTot"></span></div>
-        <button class="go" id="emit">Emitir boleto</button>
+        <div style="display:flex;gap:8px"><button class="go" id="emit" style="flex:2">Emitir boleto</button><button class="go" id="cancelCart" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
       </div>
       <div class="card">
         <h2 style="font-size:18px;margin-bottom:6px">Boletos vendidos de hoy</h2>
@@ -119,9 +124,26 @@ td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:15px}td.r{text-
       </div>
     </div>
   </section>
-  <section id="v-sum" class="hide"><div class="card"><h2 style="font-size:18px">Resumen</h2><p class="sub">Se construye en la parte 3: día, semana, mes y PDF.</p></div></section>
-  <section id="v-acct" class="hide"><div class="card"><h2 style="font-size:18px">Cuentas</h2><p class="sub">Se construye en la parte 3: saldos, entregas y pagos.</p></div></section>
-  <section id="v-res" class="hide"><div class="card"><h2 style="font-size:18px">Resultados</h2><p class="sub">Se construye en la parte 3: números ganadores.</p></div></section>
+  <section id="v-sum" class="hide">
+    <div class="card">
+      <div class="row">
+        <div><label for="rp">Periodo</label><select id="rp"><option value="d">Día</option><option value="s">Semana</option><option value="m">Mes</option></select></div>
+        <div><label for="rd">Fecha dentro del periodo</label><input id="rd" type="date"></div>
+      </div>
+      <div id="rangeLbl" class="sub" style="margin-top:8px"></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="sm" id="rf" style="flex:1;padding:10px">Actualizar</button><button class="sm" id="pdf" style="flex:1;padding:10px">Descargar PDF</button></div>
+    </div>
+    <div id="sums"></div><div id="bySeller"></div>
+    <div class="card tot" style="font-size:18px"><span id="totLbl">Total</span><span id="dayTot"></span></div>
+  </section>
+  <section id="v-acct" class="hide">
+    <div class="card row"><div><h2 style="font-size:18px">Cuentas y liquidación</h2><div class="sub">Saldo = vendido − comisión − premios − entregas + pagos. Solo cuenta sorteos con resultado.</div></div><div style="align-self:end"><button class="sm" id="kf" style="width:100%;padding:10px">Actualizar</button></div></div>
+    <div id="accts"></div>
+  </section>
+  <section id="v-res" class="hide">
+    <div class="card"><label for="wd">Fecha</label><input id="wd" type="date"><div class="msg" id="wmsg" role="status"></div></div>
+    <div id="wins" class="wgrid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))"></div>
+  </section>
   <section id="v-draws" class="hide"><div class="card"><h2 style="font-size:18px">Sorteos</h2><p class="sub">Se construye en la parte 4.</p></div></section>
   <section id="v-cfg" class="hide"><div class="card"><h2 style="font-size:18px">Configuración</h2><p class="sub">Se construye en la parte 4: pagos, cierre, límite por número.</p></div></section>
 
@@ -228,6 +250,9 @@ function tab(t) {
   document.querySelectorAll("#nav button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === t));
   if (t === "sellers") loadSellers();
   if (t === "sell") sellShow();
+  if (t === "res") resShow();
+  if (t === "sum") sumShow();
+  if (t === "acct") acctShow();
 }
 
 // ---------- Reloj ----------
@@ -337,7 +362,7 @@ const canVoid = (id) => { const d = drawById(id); return !!d && minsLeft(d) > 0;
 async function loadBase() {
   const [d, s] = await Promise.all([
     sb.from("draws").select("id,lottery,draw_time,days,active"),
-    sb.from("settings").select("close_minutes").eq("id", 1).maybeSingle(),
+    sb.from("settings").select("close_minutes,closed_through").eq("id", 1).maybeSingle(),
   ]);
   DRAWS = d.data || []; SET = s.data || { close_minutes: 10 };
 }
@@ -347,7 +372,7 @@ function sub(t) {
   $("sell1").classList.toggle("hide", t !== "T"); $("sell2").classList.toggle("hide", t !== "B");
   $("sT").setAttribute("aria-pressed", t === "T"); $("sB").setAttribute("aria-pressed", t === "B");
 }
-$("sT").onclick = () => sub("T"); $("sB").onclick = () => sub("B");
+$("sT").onclick = () => { sel = null; drawsHtml(); fmt(); sub("T"); }; $("sB").onclick = () => sub("B");
 
 function sellShow() { drawsHtml(); cartHtml(); loadTickets(); }
 
@@ -403,6 +428,13 @@ async function emit() {
   say(`Boleto #${r.out_seq} (${r.out_code}) emitido.`); sub("B");
 }
 $("emit").onclick = emit; $("miniEmit").onclick = emit; $("miniView").onclick = () => sub("B");
+let cancelArmed = false;
+$("cancelCart").onclick = () => {
+  const b = $("cancelCart");
+  if (!cancelArmed) { cancelArmed = true; b.textContent = "¿Descartar?"; setTimeout(() => { cancelArmed = false; b.textContent = "Cancelar"; }, 4000); return; }
+  cancelArmed = false; b.textContent = "Cancelar";
+  cart = []; cartHtml(); sel = null; drawsHtml(); fmt(); say("Boleto descartado."); sub("T");
+};
 
 // ----- Boletos vendidos de hoy -----
 const gtTime = (iso) => new Date(iso).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit", timeZone: "America/Guatemala" });
@@ -448,6 +480,155 @@ $("tickets").onclick = async (e) => {
   $("tmsg").textContent = error ? error.message : "";
   await loadTickets();
 };
+
+// ---------- PARTE 3: Resultados, Resumen, PDF y Cuentas ----------
+const isAdmin = () => me && me.role === "admin";
+const byTime = (a, b) => String(a.draw_time).localeCompare(String(b.draw_time)) || a.lottery.localeCompare(b.lottery);
+const dowOf = (ds) => { const p = ds.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); };
+async function refreshSet() { const { data } = await sb.from("settings").select("close_minutes,closed_through").eq("id", 1).maybeSingle(); if (data) SET = data; }
+async function fetchAll(build) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw error;
+    out.push(...data); if (data.length < 1000) break;
+  }
+  return out;
+}
+
+// ----- Resultados (administrador) -----
+async function resShow() { await refreshSet(); $("wd").max = ymd(gt()); if (!$("wd").value) $("wd").value = ymd(gt()); resLoad(); }
+async function resLoad() {
+  const ds = $("wd").value; if (!ds) return;
+  const dow = dowOf(ds), closed = !!SET.closed_through && ds <= SET.closed_through;
+  $("wins").innerHTML = '<div class="sub" style="grid-column:1/-1">Cargando…</div>';
+  const { data, error } = await sb.from("results").select("draw_id,winning_number,payout_multiplier").eq("draw_date", ds);
+  if (error) { $("wins").innerHTML = '<div class="sub err" style="grid-column:1/-1">No se pudieron cargar los resultados.</div>'; return; }
+  const map = {}; data.forEach((r) => (map[r.draw_id] = r));
+  const list = DRAWS.filter((d) => d.days.includes(dow) && (d.active || map[d.id])).sort(byTime);
+  $("wins").innerHTML = (closed ? '<div class="card sub" style="grid-column:1/-1;margin:0">Periodo cerrado: no se pueden modificar los resultados de esta fecha.</div>' : "") +
+    (list.map((d) => { const r = map[d.id];
+      return `<div class="wcell"><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><input data-w="${esc(d.id)}" inputmode="numeric" maxlength="3" placeholder="—" aria-label="Número ganador" value="${r ? pad(r.winning_number) : ""}"${closed ? " disabled" : ""} style="padding:6px 8px;font:700 22px 'Barlow Semi Condensed',sans-serif;text-align:center"><div class="sub" style="text-align:center;margin-top:4px">${r ? "Pago x" + Number(r.payout_multiplier) : "Sin resultado"}</div></div>`;
+    }).join("") || '<div class="sub" style="grid-column:1/-1">No hay sorteos ese día.</div>');
+}
+$("wd").onchange = resLoad;
+$("wins").addEventListener("change", async (e) => {
+  const k = e.target.getAttribute("data-w"); if (!k) return;
+  const n = norm(e.target.value), m = $("wmsg");
+  if (n === null) { m.className = "msg err"; m.textContent = "Escribe un número del 01 al 100."; return resLoad(); }
+  const { error } = await sb.rpc("set_result", { p_draw: k, p_date: $("wd").value, p_num: n });
+  m.className = "msg " + (error ? "err" : "okc"); m.textContent = error ? error.message : "Guardado.";
+  resLoad();
+});
+
+// ----- Resumen -----
+const MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const lbl = (d) => d.getDate() + "/" + (d.getMonth() + 1);
+function rangeOf(per, ds) {
+  const p = ds.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]); let a, b, t;
+  if (per === "s") { const k = (d.getDay() + 6) % 7; a = new Date(d.getFullYear(), d.getMonth(), d.getDate() - k); b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6); t = `Semana del ${lbl(a)} al ${lbl(b)} de ${b.getFullYear()}`; }
+  else if (per === "m") { a = new Date(d.getFullYear(), d.getMonth(), 1); b = new Date(d.getFullYear(), d.getMonth() + 1, 0); t = `${MES[d.getMonth()]} de ${d.getFullYear()}`; }
+  else { a = d; b = d; t = `${DAYS[d.getDay()]} ${lbl(d)}/${d.getFullYear()}`; }
+  return { a: ymd(a), b: ymd(b), t };
+}
+let TB = [], lastRep = null;
+const bump = (o, k, sold, prize, comm) => { const x = o[k] || (o[k] = { t: 0, p: 0, m: 0, c: 0 }); x.t += sold; x.p += prize; x.m += comm; x.c++; };
+function tbl(title, head, list, silent) {
+  const ad = isAdmin();
+  const body = list.map(([name, x]) => [name, Q(x.t), Q(x.m), Q(x.p)].concat(ad ? [Q(x.t - x.m - x.p)] : []));
+  const hd = [head, "Vendido", "Comisión", "Premios"].concat(ad ? ["Resultado"] : []);
+  TB.push({ title, head: hd, body }); if (silent) return "";
+  return `<div class="card"><h2 style="font-size:18px;margin-bottom:6px">${title}</h2><div style="overflow-x:auto"><table><thead><tr>${hd.map((h, i) => `<th${i ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>` +
+    (list.length ? list.map(([name, x], ri) => { const net = x.t - x.m - x.p; return `<tr><td>${esc(name)}</td>${body[ri].slice(1).map((c, i) => `<td class="r${ad && i === body[ri].length - 2 ? (net >= 0 ? " pos" : " neg") : ""}">${c}</td>`).join("")}</tr>`; }).join("")
+      : `<tr><td colspan="${hd.length}" class="sub">Sin ventas en este periodo.</td></tr>`) + "</tbody></table></div></div>";
+}
+async function sumShow() { await refreshSet(); if (!$("rd").value) $("rd").value = ymd(gt()); sumLoad(); }
+async function sumLoad() {
+  const per = $("rp").value || "d", ds = $("rd").value || ymd(gt()), rg = rangeOf(per, ds), ad = isAdmin(); TB = [];
+  $("rangeLbl").textContent = rg.t + (SET.closed_through && rg.b <= SET.closed_through ? " · periodo cerrado" : "");
+  $("sums").innerHTML = '<div class="card sub">Cargando…</div>'; $("bySeller").innerHTML = "";
+  let lines, res;
+  try {
+    [lines, res] = await Promise.all([
+      fetchAll(() => sb.from("v_sales_lines").select("id,seller,seq,code,created_at,draw_date,draw_id,lottery,draw_time,num,amount,commission,voided_at,prize").gte("draw_date", rg.a).lte("draw_date", rg.b).order("id")),
+      fetchAll(() => sb.from("results").select("draw_id,draw_date,winning_number,payout_multiplier").gte("draw_date", rg.a).lte("draw_date", rg.b).order("draw_id").order("draw_date")),
+    ]);
+  } catch (e) { $("sums").innerHTML = '<div class="card err">No se pudo cargar. Intenta de nuevo.</div>'; return; }
+  const live = lines.filter((l) => !l.voided_at), voids = lines.filter((l) => l.voided_at);
+  const resMap = {}; res.forEach((r) => (resMap[r.draw_id + "|" + r.draw_date] = r));
+  const tot = { t: 0, p: 0, m: 0 }, byDay = {}, byLot = {}, byWho = {}, byDraw = {};
+  live.forEach((l) => { const s = Number(l.amount), p = Number(l.prize), m = Number(l.commission);
+    tot.t += s; tot.p += p; tot.m += m; bump(byDay, l.draw_date, s, p, m); bump(byLot, l.lottery, s, p, m); bump(byWho, l.seller, s, p, m); bump(byDraw, l.draw_id, s, p, m); });
+  let html = "";
+  if (per === "d") {
+    const cells = [], dl = [];
+    DRAWS.filter((d) => d.days.includes(dowOf(ds))).sort(byTime).forEach((d) => {
+      const x = byDraw[d.id] || { t: 0, p: 0, m: 0, c: 0 }, r = resMap[d.id + "|" + ds];
+      if (!d.active && !x.c && !r) return;
+      const net = x.t - x.m - x.p; dl.push([`${d.lottery} ${hlabel(d.draw_time)}${r ? " (ganador " + pad(r.winning_number) + ")" : ""}`, x]);
+      cells.push(`<div class="wcell"><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><div class="num">${Q(x.t)}</div><div class="sub">${x.c} ventas · com. ${Q(x.m)}</div>` +
+        (r ? `<div class="sub">Ganador <b class="num" style="font-size:16px">${pad(r.winning_number)}</b> · x${Number(r.payout_multiplier)}</div><div class="sub">Premio ${Q(x.p)}</div>` + (ad ? `<div class="sub"><b class="${net >= 0 ? "pos" : "neg"}">Result. ${Q(net)}</b></div>` : "") : '<div class="sub">Sin ganador</div>') + "</div>");
+    });
+    html += `<div class="wgrid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${cells.join("") || '<div class="sub">Sin sorteos este día.</div>'}</div>`;
+    tbl("Por sorteo", "Sorteo", dl, true);
+  } else {
+    html += tbl("Por día", "Día", Object.keys(byDay).sort().map((k) => { const p = k.split("-"); return [DAYS[dowOf(k)].slice(0, 3) + " " + (+p[2]) + "/" + (+p[1]), byDay[k]]; }));
+    html += tbl("Por lotería", "Lotería", Object.keys(byLot).sort().map((k) => [k, byLot[k]]));
+  }
+  if (ad) html += tbl("Por vendedor", "Vendedor", Object.keys(byWho).sort().map((k) => [k, byWho[k]]));
+  if (voids.length) html += `<div class="card"><h2 style="font-size:18px;margin-bottom:6px">Anulaciones</h2><div style="overflow-x:auto"><table><thead><tr><th>Boleto</th><th>Vendedor</th><th>Sorteo</th><th>Nº</th><th class="r">Monto</th><th>Anulada</th></tr></thead><tbody>` +
+    voids.sort((a, b) => String(a.voided_at).localeCompare(String(b.voided_at))).map((l) => `<tr><td>#${l.seq} ${esc(l.code)}<br><span class="sub">${l.draw_date.slice(8)}/${l.draw_date.slice(5, 7)} ${gtTime(l.created_at)}</span></td><td>${esc(l.seller)}</td><td>${esc(l.lottery)} ${hlabel(l.draw_time)}</td><td class="num">${pad(l.num)}</td><td class="r">${Q(Number(l.amount))}</td><td>${gtTime(l.voided_at)}</td></tr>`).join("") + "</tbody></table></div></div>";
+  $("sums").innerHTML = html;
+  const net = tot.t - tot.m - tot.p;
+  $("totLbl").textContent = "Total " + (per === "d" ? "del día" : per === "s" ? "de la semana" : "del mes");
+  $("dayTot").innerHTML = Q(tot.t) + (ad ? ` · <span class="${net >= 0 ? "pos" : "neg"}">${Q(net)}</span>` : ` · comisión ${Q(tot.m)}`);
+  lastRep = { t: rg.t, who: ad ? "Administrador" : me.full_name, file: per + "-" + rg.a, tables: TB, total: `Total: vendido ${Q(tot.t)} | comision ${Q(tot.m)} | premios ${Q(tot.p)}` + (ad ? ` | resultado ${Q(net)}` : "") };
+}
+$("rp").onchange = sumLoad; $("rd").onchange = sumLoad; $("rf").onclick = sumLoad;
+$("pdf").onclick = () => {
+  if (!lastRep) return;
+  if (!window.jspdf) { $("pdf").textContent = "PDF no disponible"; return; }
+  const doc = new window.jspdf.jsPDF();
+  doc.setFontSize(16); doc.text("NumeraX - Resumen", 14, 16); doc.setFontSize(11); doc.text(lastRep.t, 14, 23); doc.text(lastRep.who, 14, 29);
+  let y = 36;
+  lastRep.tables.forEach((tb) => { doc.setFontSize(12); doc.text(tb.title, 14, y); doc.autoTable({ startY: y + 3, head: [tb.head], body: tb.body, styles: { fontSize: 9 }, margin: { left: 14, right: 14 } }); y = doc.lastAutoTable.finalY + 10; });
+  doc.setFontSize(12); doc.text(lastRep.total, 14, y);
+  doc.save("numerax-" + lastRep.file + ".pdf");
+};
+
+// ----- Cuentas y liquidación -----
+async function acctShow() {
+  const box = $("accts"); box.innerHTML = '<div class="card sub">Cargando…</div>';
+  const [b, l] = await Promise.all([
+    sb.from("v_seller_balance").select("seller_id,full_name,sold,commission,prizes,pending,entregas,pagos,balance").order("full_name"),
+    sb.from("ledger_entries").select("id,seller_id,kind,amount,note,entry_date,created_at").order("created_at", { ascending: false }).limit(500),
+  ]);
+  if (b.error || l.error) { box.innerHTML = '<div class="card err">No se pudo cargar. Intenta de nuevo.</div>'; return; }
+  const ad = isAdmin();
+  box.innerHTML = b.data.map((x) => {
+    const s = Number(x.balance), mv = l.data.filter((m) => m.seller_id === x.seller_id), id = esc(x.seller_id);
+    return `<div class="card"><h2 style="font-size:18px;display:flex;justify-content:space-between;gap:8px"><span>${esc(x.full_name)}</span><span>${s > 0.004 ? "Debe entregar " + Q(s) : s < -0.004 ? "Se le debe " + Q(-s) : "Al día"}</span></h2>` +
+      `<div class="sub" style="margin-top:6px">Vendido liquidado ${Q(Number(x.sold))} · comisión ${Q(Number(x.commission))} · premios ${Q(Number(x.prizes))}</div><div class="sub">Entregas ${Q(Number(x.entregas))} · pagos al vendedor ${Q(Number(x.pagos))}</div><div class="sub">Pendiente de resultado: ${Q(Number(x.pending))}</div>` +
+      (ad ? `<div class="row" style="margin-top:10px"><div><label>Movimiento</label><select data-k="${id}"><option value="entrega">Entrega del vendedor</option><option value="pago">Pago al vendedor</option></select></div><div><label>Monto (Q)</label><input data-a="${id}" inputmode="decimal"></div></div><div style="margin-top:8px"><input data-n="${id}" placeholder="Nota (opcional)" maxlength="120"></div><button class="go" data-reg="${id}" style="margin-top:8px">Registrar</button><div class="msg" data-m></div>` : "") +
+      `<h2 style="font-size:15px;margin:12px 0 4px">Movimientos</h2>` +
+      (mv.length ? mv.map((m) => `<div class="sub">${esc(m.entry_date)} · ${m.kind === "entrega" ? "Entrega" : "Pago"} · <b>${Q(Number(m.amount))}</b>${m.note ? " · " + esc(m.note) : ""}${ad ? ` <button class="x" data-dm="${esc(m.id)}" aria-label="Eliminar movimiento">×</button>` : ""}</div>`).join("") : '<div class="sub">Sin movimientos.</div>') + "</div>";
+  }).join("") || '<div class="card sub">Aún no hay vendedores.</div>';
+}
+$("kf").onclick = acctShow;
+$("accts").addEventListener("click", async (e) => {
+  const el = e.target, reg = el.getAttribute("data-reg"), dm = el.getAttribute("data-dm");
+  if (reg) {
+    const card = el.closest(".card"), msg = card.querySelector("[data-m]");
+    const kind = card.querySelector("[data-k]").value, a = Math.round(parseFloat(String(card.querySelector("[data-a]").value).replace(",", ".")) * 100) / 100, note = card.querySelector("[data-n]").value.trim();
+    if (!(a > 0)) { msg.className = "msg err"; msg.textContent = "Escribe un monto mayor a 0."; return; }
+    el.disabled = true;
+    const { error } = await sb.from("ledger_entries").insert({ seller_id: reg, kind, amount: a, note: note || null, created_by: me.id });
+    el.disabled = false;
+    if (error) { msg.className = "msg err"; msg.textContent = "No se pudo registrar."; return; }
+    return acctShow();
+  }
+  if (dm) { const { error } = await sb.from("ledger_entries").delete().eq("id", dm); if (!error) acctShow(); }
+});
 
 // ---------- Arranque ----------
 (async () => {
