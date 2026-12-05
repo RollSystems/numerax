@@ -108,14 +108,14 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
         <button class="go" id="add" disabled>Agregar al boleto</button>
         <div class="msg" id="smsg" role="status"></div>
       </div>
-      <div class="card hide" id="miniCart"><div class="tot" style="padding:0;align-items:center;gap:8px"><span id="miniTxt"></span><span style="display:flex;gap:6px"><button class="sm" id="miniView">Ver</button><button class="sm" id="miniEmit" style="background:var(--acc);color:var(--acct);border-color:var(--acc)">Emitir</button></span></div></div>
+      <div class="card hide" id="miniCart"><div class="tot" style="padding:0;align-items:center;gap:8px"><span id="miniTxt"></span><span style="display:flex;gap:6px"><button class="sm" id="miniView">Ver</button><button class="sm" id="miniCancel">Cancelar</button><button class="sm" id="miniEmit" style="background:var(--acc);color:var(--acct);border-color:var(--acc)">Emitir</button></span></div></div>
     </div>
     <div id="sell2" class="hide">
       <div class="card hide" id="cartCard">
         <h2 style="font-size:18px;margin-bottom:6px">Boleto en preparación</h2>
         <div style="overflow-x:auto"><table><tbody id="cartRows"></tbody></table></div>
         <div class="tot"><span id="cartCnt"></span><span id="cartTot"></span></div>
-        <button class="go" id="emit">Emitir boleto</button>
+        <div style="display:flex;gap:8px"><button class="go" id="emit" style="flex:2">Emitir boleto</button><button class="go" id="cancelCart" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
       </div>
       <div class="card">
         <h2 style="font-size:18px;margin-bottom:6px">Boletos vendidos de hoy</h2>
@@ -144,8 +144,18 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
     <div class="card"><label for="wd">Fecha</label><input id="wd" type="date"><div class="msg" id="wmsg" role="status"></div></div>
     <div id="wins" class="wgrid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))"></div>
   </section>
-  <section id="v-draws" class="hide"><div class="card"><h2 style="font-size:18px">Sorteos</h2><p class="sub">Se construye en la parte 4.</p></div></section>
-  <section id="v-cfg" class="hide"><div class="card"><h2 style="font-size:18px">Configuración</h2><p class="sub">Se construye en la parte 4: pagos, cierre, límite por número.</p></div></section>
+  <section id="v-draws" class="hide">
+    <div class="card">
+      <h2 id="dTitle" style="font-size:18px;margin-bottom:8px">Agregar sorteo</h2>
+      <div class="row"><div><label for="dName">Lotería</label><input id="dName" list="lotNames" autocomplete="off" maxlength="40"></div><div><label for="dTime">Hora</label><input id="dTime" type="time"></div></div>
+      <datalist id="lotNames"></datalist>
+      <label style="margin-top:10px">Días en que se juega</label><div id="dDays"></div>
+      <div style="display:flex;gap:8px"><button class="go" id="dSave" style="flex:2">Guardar</button><button class="go hide" id="dCancel" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
+      <div class="msg" id="dMsg" role="status"></div>
+    </div>
+    <div class="card"><h2 style="font-size:18px;margin-bottom:4px">Sorteos</h2><div class="sub" style="margin-bottom:8px">"Baja" oculta el sorteo de la venta pero conserva su historial.</div><div id="dList" class="wgrid" style="margin-bottom:0"></div></div>
+  </section>
+  <section id="v-cfg" class="hide"><div class="msg" id="cmsg" role="status" style="margin:0 0 8px"></div><div id="cfgBox"></div></section>
 
   <!-- Vendedores (completo en esta parte) -->
   <section id="v-sellers" class="hide">
@@ -253,6 +263,8 @@ function tab(t) {
   if (t === "res") resShow();
   if (t === "sum") sumShow();
   if (t === "acct") acctShow();
+  if (t === "draws") drawsAdminShow();
+  if (t === "cfg") cfgShow();
 }
 
 // ---------- Reloj ----------
@@ -362,7 +374,7 @@ const canVoid = (id) => { const d = drawById(id); return !!d && minsLeft(d) > 0;
 async function loadBase() {
   const [d, s] = await Promise.all([
     sb.from("draws").select("id,lottery,draw_time,days,active"),
-    sb.from("settings").select("close_minutes,closed_through").eq("id", 1).maybeSingle(),
+    sb.from("settings").select("close_minutes,closed_through,number_limit_enabled,number_limit_amount").eq("id", 1).maybeSingle(),
   ]);
   DRAWS = d.data || []; SET = s.data || { close_minutes: 10 };
 }
@@ -372,7 +384,7 @@ function sub(t) {
   $("sell1").classList.toggle("hide", t !== "T"); $("sell2").classList.toggle("hide", t !== "B");
   $("sT").setAttribute("aria-pressed", t === "T"); $("sB").setAttribute("aria-pressed", t === "B");
 }
-$("sT").onclick = () => sub("T"); $("sB").onclick = () => sub("B");
+$("sT").onclick = () => { sel = null; drawsHtml(); fmt(); sub("T"); }; $("sB").onclick = () => sub("B");
 
 function sellShow() { drawsHtml(); cartHtml(); loadTickets(); }
 
@@ -428,6 +440,15 @@ async function emit() {
   say(`Boleto #${r.out_seq} (${r.out_code}) emitido.`); sub("B");
 }
 $("emit").onclick = emit; $("miniEmit").onclick = emit; $("miniView").onclick = () => sub("B");
+function armBtn(b, label, action) {
+  let armed = false;
+  b.onclick = () => {
+    if (!armed) { armed = true; b.textContent = "¿Descartar?"; setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+    armed = false; b.textContent = label; action();
+  };
+}
+const discardCart = () => { cart = []; cartHtml(); sel = null; drawsHtml(); fmt(); say("Boleto descartado."); sub("T"); };
+armBtn($("cancelCart"), "Cancelar", discardCart); armBtn($("miniCancel"), "Cancelar", discardCart);
 
 // ----- Boletos vendidos de hoy -----
 const gtTime = (iso) => new Date(iso).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit", timeZone: "America/Guatemala" });
@@ -478,7 +499,7 @@ $("tickets").onclick = async (e) => {
 const isAdmin = () => me && me.role === "admin";
 const byTime = (a, b) => String(a.draw_time).localeCompare(String(b.draw_time)) || a.lottery.localeCompare(b.lottery);
 const dowOf = (ds) => { const p = ds.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); };
-async function refreshSet() { const { data } = await sb.from("settings").select("close_minutes,closed_through").eq("id", 1).maybeSingle(); if (data) SET = data; }
+async function refreshSet() { const { data } = await sb.from("settings").select("close_minutes,closed_through,number_limit_enabled,number_limit_amount").eq("id", 1).maybeSingle(); if (data) SET = data; }
 async function fetchAll(build) {
   const out = [];
   for (let from = 0; ; from += 1000) {
@@ -621,6 +642,124 @@ $("accts").addEventListener("click", async (e) => {
     return acctShow();
   }
   if (dm) { const { error } = await sb.from("ledger_entries").delete().eq("id", dm); if (!error) acctShow(); }
+});
+
+// ---------- PARTE 4: Sorteos y Configuración (administrador) ----------
+const DN = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+let editingDraw = null, knownLots = [];
+const t5 = (t) => String(t).slice(0, 5);
+
+// ----- Sorteos -----
+async function drawsAdminShow() {
+  $("dDays").innerHTML = DN.map((n, i) => `<label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 0 0;color:var(--ink)"><input type="checkbox" data-dy="${i}" style="width:auto"> ${n}</label>`).join("");
+  const { data } = await sb.from("lotteries").select("name").order("name");
+  knownLots = (data || []).map((l) => l.name);
+  $("lotNames").innerHTML = knownLots.map((n) => `<option value="${esc(n)}">`).join("");
+  drawsFormFill(null); drawsList();
+}
+function drawsFormFill(d) {
+  editingDraw = d ? d.id : null;
+  $("dName").value = d ? d.lottery : ""; $("dTime").value = d ? t5(d.draw_time) : "";
+  document.querySelectorAll("[data-dy]").forEach((c) => (c.checked = !!d && d.days.includes(+c.getAttribute("data-dy"))));
+  $("dTitle").textContent = d ? "Editar sorteo" : "Agregar sorteo"; $("dCancel").classList.toggle("hide", !d); $("dMsg").textContent = "";
+}
+function drawsList() {
+  $("dList").innerHTML = DRAWS.slice().sort(byTime).map((d) => {
+    const on = d.active, dy = DN.filter((_, i) => d.days.includes(i));
+    return `<div class="wcell"${on ? "" : ' style="opacity:.6"'}><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><div class="sub">${dy.length === 7 ? "Todos los días" : dy.join(" ")}</div><span class="chip ${on ? "on" : "off"}">${on ? "Activo" : "De baja"}</span><div style="display:flex;gap:6px;margin-top:6px"><button class="sm" data-ed="${esc(d.id)}">Editar</button><button class="sm" data-tg="${esc(d.id)}">${on ? "Baja" : "Reactivar"}</button></div></div>`;
+  }).join("") || '<div class="sub">Aún no hay sorteos.</div>';
+}
+$("dSave").onclick = async () => {
+  const m = $("dMsg"); m.className = "msg err";
+  let lot = $("dName").value.trim(), tm = $("dTime").value; const days = [];
+  document.querySelectorAll("[data-dy]").forEach((c) => { if (c.checked) days.push(+c.getAttribute("data-dy")); });
+  if (!lot || !tm || !days.length) { m.textContent = "Completa lotería, hora y al menos un día."; return; }
+  lot = knownLots.find((n) => n.toLowerCase() === lot.toLowerCase()) || lot;
+  if (tm.length === 5) tm += ":00";
+  $("dSave").disabled = true;
+  let err = (await sb.from("lotteries").upsert({ name: lot }, { onConflict: "name", ignoreDuplicates: true })).error;
+  if (!err) err = (editingDraw ? await sb.from("draws").update({ lottery: lot, draw_time: tm, days }).eq("id", editingDraw)
+                               : await sb.from("draws").insert({ lottery: lot, draw_time: tm, days })).error;
+  $("dSave").disabled = false;
+  if (err) { m.textContent = "No se pudo guardar."; return; }
+  await loadBase(); await drawsAdminShow(); m.className = "msg okc"; m.textContent = "Guardado.";
+};
+$("dCancel").onclick = () => drawsFormFill(null);
+$("dList").onclick = async (e) => {
+  const ed = e.target.getAttribute("data-ed"), tg = e.target.getAttribute("data-tg");
+  if (ed) drawsFormFill(DRAWS.find((d) => d.id === ed));
+  if (tg) { const d = DRAWS.find((x) => x.id === tg); await sb.from("draws").update({ active: !d.active }).eq("id", tg); await loadBase(); drawsList(); }
+};
+
+// ----- Configuración -----
+let closeArmed = "", reopenArmed = false;
+const cmsg = (t, bad) => { const e = $("cmsg"); e.textContent = t; e.className = "msg " + (bad ? "err" : "okc"); };
+async function cfgShow() {
+  cmsg(""); await refreshSet();
+  const { data, error } = await sb.from("settings").select("close_minutes,closed_through,number_limit_enabled,number_limit_amount").eq("id", 1).maybeSingle();
+  if (data) SET = data;
+  const lots = await sb.from("lotteries").select("name,payout").order("name");
+  if (error || lots.error) { $("cfgBox").innerHTML = '<div class="card err">No se pudo cargar.</div>'; return; }
+  const cl = SET.closed_through;
+  $("cfgBox").innerHTML = `
+  <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Pago por cada Q1 acertado</h2>
+    <div class="wgrid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${lots.data.map((l) => `<div><label>${esc(l.name)}</label><input data-pay="${esc(l.name)}" inputmode="decimal" value="${Number(l.payout)}"></div>`).join("")}</div>
+    <div class="sub" style="margin-top:8px">El pago nuevo aplica a los sorteos cuyo número ganador se registre desde ahora. Los resultados ya registrados conservan el suyo.</div></div>
+  <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Cierre de ventas</h2>
+    <label for="cm">Minutos antes de cada sorteo</label><input id="cm" inputmode="numeric" maxlength="3" value="${SET.close_minutes}" style="max-width:140px">
+    <div class="sub" style="margin-top:8px">Igual para todos los sorteos. Se valida con la hora del servidor.</div></div>
+  <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Límite por número</h2>
+    <label style="display:flex;align-items:center;gap:8px;color:var(--ink);font-size:16px"><input type="checkbox" id="lon" style="width:auto" ${SET.number_limit_enabled ? "checked" : ""}> Activar límite</label>
+    <label for="lam" style="margin-top:10px">Monto máximo por número y sorteo (Q)</label><input id="lam" inputmode="decimal" value="${SET.number_limit_amount ?? ""}" style="max-width:180px">
+    <div class="sub" style="margin:8px 0">Suma lo vendido por todos los vendedores. Al llegar al tope, ya no se puede vender más de ese número en ese sorteo. Las líneas anuladas no cuentan.</div>
+    <button class="sm" id="lsave" style="padding:10px 16px">Guardar límite</button></div>
+  <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Cierre de periodo</h2>
+    <div class="sub" style="margin-bottom:8px">${cl ? "Cerrado hasta el " + cl.split("-").reverse().join("/") + ". Los resultados de esas fechas no se pueden modificar." : "No hay ningún periodo cerrado."}</div>
+    <div class="row"><div><label for="cd">Cerrar hasta (inclusive)</label><input id="cd" type="date" max="${ymd(new Date(gt().getTime() - 86400000))}"></div><div style="align-self:end"><button class="sm" id="cbtn" style="width:100%;padding:12px">Cerrar periodo</button></div></div>
+    ${cl ? '<button class="sm" id="cre" style="margin-top:10px">Reabrir todos los periodos</button>' : ""}
+    <div class="sub" style="margin-top:8px">Solo se pueden cerrar fechas anteriores a hoy. Las entregas y pagos de Cuentas no se bloquean.</div></div>`;
+}
+$("cfgBox").addEventListener("change", async (e) => {
+  const t = e.target, pay = t.getAttribute("data-pay");
+  if (pay) {
+    const v = parseFloat(String(t.value).replace(",", "."));
+    if (!(v > 0)) { cmsg("El pago debe ser mayor a 0.", 1); return cfgShow(); }
+    const { error } = await sb.from("lotteries").update({ payout: v }).eq("name", pay);
+    cmsg(error ? "No se pudo guardar." : `Pago de ${pay} actualizado a x${v}.`, !!error);
+  } else if (t.id === "cm") {
+    const v = parseInt(t.value, 10);
+    if (!(v >= 0 && v <= 120)) { cmsg("Entre 0 y 120 minutos.", 1); return cfgShow(); }
+    const { error } = await sb.from("settings").update({ close_minutes: v }).eq("id", 1);
+    if (!error) SET.close_minutes = v;
+    cmsg(error ? "No se pudo guardar." : `Las ventas cierran ${v} minutos antes.`, !!error);
+  }
+});
+$("cfgBox").addEventListener("click", async (e) => {
+  const id = e.target.id;
+  if (id === "lsave") {
+    const on = $("lon").checked, amt = parseFloat(String($("lam").value).replace(",", "."));
+    if (on && !(amt > 0)) return cmsg("Escribe un monto máximo mayor a 0 para activar el límite.", 1);
+    const { error } = await sb.from("settings").update({ number_limit_enabled: on, number_limit_amount: amt > 0 ? amt : null }).eq("id", 1);
+    if (!error) { SET.number_limit_enabled = on; SET.number_limit_amount = amt > 0 ? amt : null; }
+    cmsg(error ? "No se pudo guardar." : on ? `Límite activo: ${Q(amt)} por número y sorteo.` : "Límite desactivado.", !!error);
+  }
+  if (id === "cbtn") {
+    const v = $("cd").value; if (!v) return;
+    if (v >= ymd(gt())) return cmsg("Solo puedes cerrar fechas anteriores a hoy.", 1);
+    const lowering = SET.closed_through && v < SET.closed_through;
+    if (lowering && closeArmed !== v) { closeArmed = v; e.target.textContent = "Confirmar reabrir"; return; }
+    closeArmed = "";
+    const { error } = await sb.rpc("close_period", { p_through: v });
+    if (error) return cmsg(error.message, 1);
+    await cfgShow(); cmsg("Periodo cerrado hasta el " + v.split("-").reverse().join("/") + ".");
+  }
+  if (id === "cre") {
+    if (!reopenArmed) { reopenArmed = true; e.target.textContent = "¿Seguro? Pulsa de nuevo"; setTimeout(() => { reopenArmed = false; if (e.target.isConnected) e.target.textContent = "Reabrir todos los periodos"; }, 4000); return; }
+    reopenArmed = false;
+    const { error } = await sb.from("settings").update({ closed_through: null }).eq("id", 1);
+    if (error) return cmsg("No se pudo reabrir.", 1);
+    await cfgShow(); cmsg("Todos los periodos quedaron abiertos.");
+  }
 });
 
 // ---------- Arranque ----------
