@@ -90,7 +90,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
       </h1>
       <div class="sub" id="dateLbl"></div>
       <div class="sub"><span id="whoLbl"></span> · <button class="sm" id="logout" style="padding:2px 10px">Salir</button></div>
-      <div class="sub" style="font-size:12px">Versión 4</div>
+      <div class="sub" style="font-size:12px">Versión 4.1</div>
     </div>
     <div><div class="clock" id="clock">--:--</div><div class="sub" style="text-align:right">Hora de Guatemala</div></div>
   </header>
@@ -134,7 +134,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
       <div id="rangeLbl" class="sub" style="margin-top:8px"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="sm" id="rf" style="flex:1;padding:10px">Actualizar</button><button class="sm" id="pdf" style="flex:1;padding:10px">Descargar PDF</button></div>
     </div>
-    <div id="sums"></div><div id="bySeller"></div>
+    <div id="sums"></div><div id="detail"></div><div id="bySeller"></div>
     <div class="card tot" style="font-size:18px"><span id="totLbl">Total</span><span id="dayTot"></span></div>
   </section>
   <section id="v-acct" class="hide">
@@ -150,9 +150,16 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
       <h2 id="dTitle" style="font-size:18px;margin-bottom:8px">Agregar sorteo</h2>
       <div class="row"><div><label for="dName">Lotería</label><input id="dName" list="lotNames" autocomplete="off" maxlength="40"></div><div><label for="dTime">Hora</label><input id="dTime" type="time"></div></div>
       <datalist id="lotNames"></datalist>
+      <div style="margin-top:10px"><label for="dLim">Límite por número (Q), opcional</label><input id="dLim" inputmode="decimal" placeholder="Sin límite" style="max-width:200px"></div>
       <label style="margin-top:10px">Días en que se juega</label><div id="dDays"></div>
       <div style="display:flex;gap:8px"><button class="go" id="dSave" style="flex:2">Guardar</button><button class="go hide" id="dCancel" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
       <div class="msg" id="dMsg" role="status"></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:18px;margin-bottom:4px">Límite para todos los sorteos activos</h2>
+      <div class="sub" style="margin-bottom:8px">Atajo para fijar el mismo límite por número en todos. Luego puedes ajustar cada sorteo con Editar.</div>
+      <div class="row"><div><label for="bLim">Monto máximo por número (Q)</label><input id="bLim" inputmode="decimal"></div><div style="align-self:end;display:flex;gap:6px"><button class="sm" id="bAll" style="flex:1;padding:12px">Aplicar a todos</button><button class="sm" id="bClr" style="flex:1;padding:12px">Quitar</button></div></div>
+      <div class="msg" id="bMsg" role="status"></div>
     </div>
     <div class="card"><h2 style="font-size:18px;margin-bottom:4px">Sorteos</h2><div class="sub" style="margin-bottom:8px">"Baja" oculta el sorteo de la venta pero conserva su historial.</div><div id="dList" class="wgrid" style="margin-bottom:0"></div></div>
   </section>
@@ -374,7 +381,7 @@ const canVoid = (id) => { const d = drawById(id); return !!d && minsLeft(d) > 0;
 
 async function loadBase() {
   const [d, s] = await Promise.all([
-    sb.from("draws").select("id,lottery,draw_time,days,active"),
+    sb.from("draws").select("id,lottery,draw_time,days,active,number_limit"),
     sb.from("settings").select("close_minutes,closed_through,number_limit_enabled,number_limit_amount").eq("id", 1).maybeSingle(),
   ]);
   DRAWS = d.data || []; SET = s.data || { close_minutes: 10 };
@@ -546,7 +553,7 @@ function rangeOf(per, ds) {
   else { a = d; b = d; t = `${DAYS[d.getDay()]} ${lbl(d)}/${d.getFullYear()}`; }
   return { a: ymd(a), b: ymd(b), t };
 }
-let TB = [], lastRep = null;
+let TB = [], lastRep = null, lastLive = [], lastResMap = {}, lastDs = "", detDraw = null, detSort = "n";
 const bump = (o, k, sold, prize, comm) => { const x = o[k] || (o[k] = { t: 0, p: 0, m: 0, c: 0 }); x.t += sold; x.p += prize; x.m += comm; x.c++; };
 function tbl(title, head, list, silent) {
   const ad = isAdmin();
@@ -571,6 +578,7 @@ async function sumLoad() {
   } catch (e) { $("sums").innerHTML = '<div class="card err">No se pudo cargar. Intenta de nuevo.</div>'; return; }
   const live = lines.filter((l) => !l.voided_at), voids = lines.filter((l) => l.voided_at);
   const resMap = {}; res.forEach((r) => (resMap[r.draw_id + "|" + r.draw_date] = r));
+  lastLive = live; lastResMap = resMap; lastDs = ds; detDraw = null; $("detail").innerHTML = "";
   const tot = { t: 0, p: 0, m: 0 }, byDay = {}, byLot = {}, byWho = {}, byDraw = {};
   live.forEach((l) => { const s = Number(l.amount), p = Number(l.prize), m = Number(l.commission);
     tot.t += s; tot.p += p; tot.m += m; bump(byDay, l.draw_date, s, p, m); bump(byLot, l.lottery, s, p, m); bump(byWho, l.seller, s, p, m); bump(byDraw, l.draw_id, s, p, m); });
@@ -581,10 +589,11 @@ async function sumLoad() {
       const x = byDraw[d.id] || { t: 0, p: 0, m: 0, c: 0 }, r = resMap[d.id + "|" + ds];
       if (!d.active && !x.c && !r) return;
       const net = x.t - x.m - x.p; dl.push([`${d.lottery} ${hlabel(d.draw_time)}${r ? " (ganador " + pad(r.winning_number) + ")" : ""}`, x]);
-      cells.push(`<div class="wcell"><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><div class="num">${Q(x.t)}</div><div class="sub">${x.c} ventas · com. ${Q(x.m)}</div>` +
-        (r ? `<div class="sub">Ganador <b class="num" style="font-size:16px">${pad(r.winning_number)}</b> · x${Number(r.payout_multiplier)}</div><div class="sub">Premio ${Q(x.p)}</div>` + (ad ? `<div class="sub"><b class="${net >= 0 ? "pos" : "neg"}">Result. ${Q(net)}</b></div>` : "") : '<div class="sub">Sin ganador</div>') + "</div>");
+      const rw = (l, v, c) => `<div class="sub" style="display:flex;justify-content:space-between;gap:6px"><span>${l}</span><b${c ? ` class="${c}"` : ""}>${v}</b></div>`;
+      cells.push(`<div class="wcell" data-draw="${esc(d.id)}" role="button" tabindex="0" style="cursor:pointer"><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div>` + rw("Líneas vendidas", x.c) + rw("Vendido", Q(x.t)) + rw("Comisión", Q(x.m)) +
+        (r ? rw("Número ganador", pad(r.winning_number)) + rw("Pago", "x" + Number(r.payout_multiplier)) + rw("Premios", Q(x.p)) + (ad ? rw("Resultado", Q(net), net >= 0 ? "pos" : "neg") : "") : '<div class="sub" style="margin-top:4px">Aún sin número ganador</div>') + "</div>");
     });
-    html += `<div class="wgrid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${cells.join("") || '<div class="sub">Sin sorteos este día.</div>'}</div>`;
+    html += `<div class="sub" style="margin-bottom:6px">Toca un sorteo para ver el detalle de números vendidos.</div><div class="wgrid" style="margin-bottom:12px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">${cells.join("") || '<div class="sub">Sin sorteos este día.</div>'}</div>`;
     tbl("Por sorteo", "Sorteo", dl, true);
   } else {
     html += tbl("Por día", "Día", Object.keys(byDay).sort().map((k) => { const p = k.split("-"); return [DAYS[dowOf(k)].slice(0, 3) + " " + (+p[2]) + "/" + (+p[1]), byDay[k]]; }));
@@ -599,6 +608,29 @@ async function sumLoad() {
   $("dayTot").innerHTML = Q(tot.t) + (ad ? ` · <span class="${net >= 0 ? "pos" : "neg"}">${Q(net)}</span>` : ` · comisión ${Q(tot.m)}`);
   lastRep = { t: rg.t, who: ad ? "Administrador" : me.full_name, file: per + "-" + rg.a, tables: TB, total: `Total: vendido ${Q(tot.t)} | comision ${Q(tot.m)} | premios ${Q(tot.p)}` + (ad ? ` | resultado ${Q(net)}` : "") };
 }
+// ----- Detalle de números vendidos de un sorteo (Resumen, vista Día) -----
+function showDetail() {
+  const d = drawById(detDraw);
+  if (!d) { $("detail").innerHTML = ""; return; }
+  const m = {};
+  lastLive.filter((l) => l.draw_id === detDraw).forEach((l) => { const k = Number(l.num), x = m[k] || (m[k] = { c: 0, t: 0, p: 0 }); x.c++; x.t += Number(l.amount); x.p += Number(l.prize); });
+  const r = lastResMap[detDraw + "|" + lastDs], win = r ? Number(r.winning_number) : null, lim = d.number_limit ? Number(d.number_limit) : null;
+  const keys = Object.keys(m).map(Number).sort(detSort === "m" ? (a, b) => m[b].t - m[a].t || a - b : (a, b) => a - b);
+  const tot = keys.reduce((a, k) => a + m[k].t, 0), lines = keys.reduce((a, k) => a + m[k].c, 0);
+  $("detail").innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><h2 style="font-size:18px">Detalle · ${esc(d.lottery)} ${hlabel(d.draw_time)}</h2><div class="sub">${lastDs.split("-").reverse().join("/")} · ${keys.length} números · ${lines} líneas · ${Q(tot)}${lim ? " · límite " + Q(lim) + " por número" : ""}</div>${r ? `<div class="sub">Número ganador: <b>${pad(win)}</b>${m[win] ? "" : " (no se vendió)"}</div>` : '<div class="sub">Aún sin número ganador</div>'}</div><button class="sm" id="detClose" aria-label="Cerrar detalle">Cerrar ×</button></div>` +
+    `<div style="display:flex;gap:6px;margin:10px 0"><button class="sm" data-sort="n" aria-pressed="${detSort === "n"}" style="${detSort === "n" ? "background:var(--acc);color:var(--acct)" : ""}">Por número</button><button class="sm" data-sort="m" aria-pressed="${detSort === "m"}" style="${detSort === "m" ? "background:var(--acc);color:var(--acct)" : ""}">Por monto</button></div>` +
+    (keys.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Nº</th><th class="r">Líneas</th><th class="r">Vendido</th>${lim ? '<th class="r">Disponible</th>' : ""}${r ? '<th class="r">Premio</th>' : ""}</tr></thead><tbody>` +
+      keys.map((k) => { const x = m[k], isW = r && k === win, left = lim ? Math.max(lim - x.t, 0) : null;
+        return `<tr${isW ? ' style="background:var(--okbg)"' : ""}><td class="num">${pad(k)}${isW ? " ★" : ""}</td><td class="r">${x.c}</td><td class="r">${Q(x.t)}</td>${lim ? `<td class="r${left <= 0 ? " neg" : ""}">${left <= 0 ? "Lleno" : Q(left)}</td>` : ""}${r ? `<td class="r">${isW ? Q(x.p) : "—"}</td>` : ""}</tr>`; }).join("") + "</tbody></table></div>" : '<div class="sub">No se vendió ningún número en este sorteo.</div>') + "</div>";
+}
+$("sums").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-draw]"); if (!c) return;
+  detDraw = c.dataset.draw; detSort = "n"; showDetail(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("detail").addEventListener("click", (e) => {
+  if (e.target.id === "detClose") { detDraw = null; $("detail").innerHTML = ""; return; }
+  const s = e.target.getAttribute("data-sort"); if (s) { detSort = s; showDetail(); }
+});
 $("rp").onchange = sumLoad; $("rd").onchange = sumLoad; $("rf").onclick = sumLoad;
 $("pdf").onclick = () => {
   if (!lastRep) return;
@@ -662,12 +694,13 @@ function drawsFormFill(d) {
   editingDraw = d ? d.id : null;
   $("dName").value = d ? d.lottery : ""; $("dTime").value = d ? t5(d.draw_time) : "";
   document.querySelectorAll("[data-dy]").forEach((c) => (c.checked = !!d && d.days.includes(+c.getAttribute("data-dy"))));
+  $("dLim").value = d && d.number_limit ? Number(d.number_limit) : "";
   $("dTitle").textContent = d ? "Editar sorteo" : "Agregar sorteo"; $("dCancel").classList.toggle("hide", !d); $("dMsg").textContent = "";
 }
 function drawsList() {
   $("dList").innerHTML = DRAWS.slice().sort(byTime).map((d) => {
     const on = d.active, dy = DN.filter((_, i) => d.days.includes(i));
-    return `<div class="wcell"${on ? "" : ' style="opacity:.6"'}><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><div class="sub">${dy.length === 7 ? "Todos los días" : dy.join(" ")}</div><span class="chip ${on ? "on" : "off"}">${on ? "Activo" : "De baja"}</span><div style="display:flex;gap:6px;margin-top:6px"><button class="sm" data-ed="${esc(d.id)}">Editar</button><button class="sm" data-tg="${esc(d.id)}">${on ? "Baja" : "Reactivar"}</button></div></div>`;
+    return `<div class="wcell"${on ? "" : ' style="opacity:.6"'}><div class="wl"><b>${esc(d.lottery)}</b><span>${hlabel(d.draw_time)}</span></div><div class="sub">${dy.length === 7 ? "Todos los días" : dy.join(" ")}</div><div class="sub">${d.number_limit ? "Límite " + Q(Number(d.number_limit)) + " por número" : "Sin límite"}</div><span class="chip ${on ? "on" : "off"}">${on ? "Activo" : "De baja"}</span><div style="display:flex;gap:6px;margin-top:6px"><button class="sm" data-ed="${esc(d.id)}">Editar</button><button class="sm" data-tg="${esc(d.id)}">${on ? "Baja" : "Reactivar"}</button></div></div>`;
   }).join("") || '<div class="sub">Aún no hay sorteos.</div>';
 }
 $("dSave").onclick = async () => {
@@ -675,17 +708,33 @@ $("dSave").onclick = async () => {
   let lot = $("dName").value.trim(), tm = $("dTime").value; const days = [];
   document.querySelectorAll("[data-dy]").forEach((c) => { if (c.checked) days.push(+c.getAttribute("data-dy")); });
   if (!lot || !tm || !days.length) { m.textContent = "Completa lotería, hora y al menos un día."; return; }
+  const limRaw = $("dLim").value.trim(), lim = limRaw === "" ? null : parseFloat(limRaw.replace(",", "."));
+  if (lim !== null && !(lim > 0)) { m.textContent = "El límite debe ser mayor a 0, o dejarse vacío."; return; }
   lot = knownLots.find((n) => n.toLowerCase() === lot.toLowerCase()) || lot;
   if (tm.length === 5) tm += ":00";
   $("dSave").disabled = true;
   let err = (await sb.from("lotteries").upsert({ name: lot }, { onConflict: "name", ignoreDuplicates: true })).error;
-  if (!err) err = (editingDraw ? await sb.from("draws").update({ lottery: lot, draw_time: tm, days }).eq("id", editingDraw)
-                               : await sb.from("draws").insert({ lottery: lot, draw_time: tm, days })).error;
+  if (!err) err = (editingDraw ? await sb.from("draws").update({ lottery: lot, draw_time: tm, days, number_limit: lim }).eq("id", editingDraw)
+                               : await sb.from("draws").insert({ lottery: lot, draw_time: tm, days, number_limit: lim })).error;
   $("dSave").disabled = false;
   if (err) { m.textContent = "No se pudo guardar."; return; }
   await loadBase(); await drawsAdminShow(); m.className = "msg okc"; m.textContent = "Guardado.";
 };
 $("dCancel").onclick = () => drawsFormFill(null);
+const bmsg = (t, bad) => { const e = $("bMsg"); e.textContent = t; e.className = "msg " + (bad ? "err" : "okc"); };
+$("bAll").onclick = async () => {
+  const v = parseFloat(String($("bLim").value).replace(",", "."));
+  if (!(v > 0)) return bmsg("Escribe un monto mayor a 0.", 1);
+  const { error } = await sb.from("draws").update({ number_limit: v }).eq("active", true);
+  if (error) return bmsg("No se pudo guardar.", 1);
+  await loadBase(); drawsList(); bmsg(`Límite de ${Q(v)} por número aplicado a todos los sorteos activos.`);
+};
+$("bClr").onclick = async () => {
+  const { error } = await sb.from("draws").update({ number_limit: null }).not("id", "is", null);
+  if (error) return bmsg("No se pudo guardar.", 1);
+  await loadBase(); drawsList(); bmsg("Se quitó el límite de todos los sorteos.");
+};
+
 $("dList").onclick = async (e) => {
   const ed = e.target.getAttribute("data-ed"), tg = e.target.getAttribute("data-tg");
   if (ed) drawsFormFill(DRAWS.find((d) => d.id === ed));
@@ -709,11 +758,7 @@ async function cfgShow() {
   <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Cierre de ventas</h2>
     <label for="cm">Minutos antes de cada sorteo</label><input id="cm" inputmode="numeric" maxlength="3" value="${SET.close_minutes}" style="max-width:140px">
     <div class="sub" style="margin-top:8px">Igual para todos los sorteos. Se valida con la hora del servidor.</div></div>
-  <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Límite por número</h2>
-    <label style="display:flex;align-items:center;gap:8px;color:var(--ink);font-size:16px"><input type="checkbox" id="lon" style="width:auto" ${SET.number_limit_enabled ? "checked" : ""}> Activar límite</label>
-    <label for="lam" style="margin-top:10px">Monto máximo por número y sorteo (Q)</label><input id="lam" inputmode="decimal" value="${SET.number_limit_amount ?? ""}" style="max-width:180px">
-    <div class="sub" style="margin:8px 0">Suma lo vendido por todos los vendedores. Al llegar al tope, ya no se puede vender más de ese número en ese sorteo. Las líneas anuladas no cuentan.</div>
-    <button class="sm" id="lsave" style="padding:10px 16px">Guardar límite</button></div>
+  <div class="card"><h2 style="font-size:18px;margin-bottom:4px">Límite por número</h2><div class="sub">Ahora se define en cada sorteo, en la pestaña <b>Sorteos</b> (también puedes aplicar uno a todos de una vez).</div></div>
   <div class="card"><h2 style="font-size:18px;margin-bottom:8px">Cierre de periodo</h2>
     <div class="sub" style="margin-bottom:8px">${cl ? "Cerrado hasta el " + cl.split("-").reverse().join("/") + ". Los resultados de esas fechas no se pueden modificar." : "No hay ningún periodo cerrado."}</div>
     <div class="row"><div><label for="cd">Cerrar hasta (inclusive)</label><input id="cd" type="date" max="${ymd(new Date(gt().getTime() - 86400000))}"></div><div style="align-self:end"><button class="sm" id="cbtn" style="width:100%;padding:12px">Cerrar periodo</button></div></div>
@@ -737,13 +782,6 @@ $("cfgBox").addEventListener("change", async (e) => {
 });
 $("cfgBox").addEventListener("click", async (e) => {
   const id = e.target.id;
-  if (id === "lsave") {
-    const on = $("lon").checked, amt = parseFloat(String($("lam").value).replace(",", "."));
-    if (on && !(amt > 0)) return cmsg("Escribe un monto máximo mayor a 0 para activar el límite.", 1);
-    const { error } = await sb.from("settings").update({ number_limit_enabled: on, number_limit_amount: amt > 0 ? amt : null }).eq("id", 1);
-    if (!error) { SET.number_limit_enabled = on; SET.number_limit_amount = amt > 0 ? amt : null; }
-    cmsg(error ? "No se pudo guardar." : on ? `Límite activo: ${Q(amt)} por número y sorteo.` : "Límite desactivado.", !!error);
-  }
   if (id === "cbtn") {
     const v = $("cd").value; if (!v) return;
     if (v >= ymd(gt())) return cmsg("Solo puedes cerrar fechas anteriores a hoy.", 1);
