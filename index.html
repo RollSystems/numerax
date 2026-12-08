@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!-- update -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -91,7 +90,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
       </h1>
       <div class="sub" id="dateLbl"></div>
       <div class="sub"><span id="whoLbl"></span> · <button class="sm" id="logout" style="padding:2px 10px">Salir</button></div>
-      <div class="sub" style="font-size:12px">Versión 4.1</div>
+      <div class="sub" style="font-size:12px">Versión 4.2</div>
     </div>
     <div><div class="clock" id="clock">--:--</div><div class="sub" style="text-align:right">Hora de Guatemala</div></div>
   </header>
@@ -105,7 +104,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
         <div class="sub" id="selLbl" style="margin-bottom:8px">Elige un sorteo para vender.</div>
         <div class="row">
           <div><label for="n">Número</label><input id="n" inputmode="numeric" maxlength="3" placeholder="01 a 100" autocomplete="off"></div>
-          <div><label for="a">Monto (Q)</label><input id="a" inputmode="decimal" autocomplete="off"></div>
+          <div><label for="a">Monto (Q)</label><input id="a" inputmode="decimal" autocomplete="off" data-money></div>
         </div>
         <button class="go" id="add" disabled>Agregar al boleto</button>
         <div class="msg" id="smsg" role="status"></div>
@@ -151,7 +150,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
       <h2 id="dTitle" style="font-size:18px;margin-bottom:8px">Agregar sorteo</h2>
       <div class="row"><div><label for="dName">Lotería</label><input id="dName" list="lotNames" autocomplete="off" maxlength="40"></div><div><label for="dTime">Hora</label><input id="dTime" type="time"></div></div>
       <datalist id="lotNames"></datalist>
-      <div style="margin-top:10px"><label for="dLim">Límite por número (Q), opcional</label><input id="dLim" inputmode="decimal" placeholder="Sin límite" style="max-width:200px"></div>
+      <div style="margin-top:10px"><label for="dLim">Límite por número (Q), opcional</label><input id="dLim" inputmode="decimal" placeholder="Sin límite" style="max-width:200px" data-money></div>
       <label style="margin-top:10px">Días en que se juega</label><div id="dDays"></div>
       <div style="display:flex;gap:8px"><button class="go" id="dSave" style="flex:2">Guardar</button><button class="go hide" id="dCancel" style="flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line)">Cancelar</button></div>
       <div class="msg" id="dMsg" role="status"></div>
@@ -159,7 +158,7 @@ select{width:100%;padding:10px;font:inherit;font-size:16px;border:1px solid var(
     <div class="card">
       <h2 style="font-size:18px;margin-bottom:4px">Límite para todos los sorteos activos</h2>
       <div class="sub" style="margin-bottom:8px">Atajo para fijar el mismo límite por número en todos. Luego puedes ajustar cada sorteo con Editar.</div>
-      <div class="row"><div><label for="bLim">Monto máximo por número (Q)</label><input id="bLim" inputmode="decimal"></div><div style="align-self:end;display:flex;gap:6px"><button class="sm" id="bAll" style="flex:1;padding:12px">Aplicar a todos</button><button class="sm" id="bClr" style="flex:1;padding:12px">Quitar</button></div></div>
+      <div class="row"><div><label for="bLim">Monto máximo por número (Q)</label><input id="bLim" inputmode="decimal" data-money></div><div style="align-self:end;display:flex;gap:6px"><button class="sm" id="bAll" style="flex:1;padding:12px">Aplicar a todos</button><button class="sm" id="bClr" style="flex:1;padding:12px">Quitar</button></div></div>
       <div class="msg" id="bMsg" role="status"></div>
     </div>
     <div class="card"><h2 style="font-size:18px;margin-bottom:4px">Sorteos</h2><div class="sub" style="margin-bottom:8px">"Baja" oculta el sorteo de la venta pero conserva su historial.</div><div id="dList" class="wgrid" style="margin-bottom:0"></div></div>
@@ -367,7 +366,7 @@ $("sellerList").addEventListener("change", async (e) => {
 });
 
 // ---------- VENDER (parte 2) ----------
-const Q = (v) => "Q" + (Math.round(v * 100) / 100).toLocaleString("es-GT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const Q = (v) => "Q" + (Math.round(v * 100) / 100).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const gt = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Guatemala" }));
 const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const hm = (t) => { const [h, m] = String(t).split(":"); return { h: +h, m: +m }; };
@@ -656,7 +655,7 @@ async function acctShow() {
   box.innerHTML = b.data.map((x) => {
     const s = Number(x.balance), mv = l.data.filter((m) => m.seller_id === x.seller_id), id = esc(x.seller_id);
     return `<div class="card"><h2 style="font-size:18px;display:flex;justify-content:space-between;gap:8px"><span>${esc(x.full_name)}</span><span>${s > 0.004 ? "Debe entregar " + Q(s) : s < -0.004 ? "Se le debe " + Q(-s) : "Al día"}</span></h2>` +
-      `<div class="sub" style="margin-top:6px">Vendido liquidado ${Q(Number(x.sold))} · comisión ${Q(Number(x.commission))} · premios ${Q(Number(x.prizes))}</div><div class="sub">Entregas ${Q(Number(x.entregas))} · pagos al vendedor ${Q(Number(x.pagos))}</div><div class="sub">Pendiente de resultado: ${Q(Number(x.pending))}</div>` +
+      `<div class="sub" style="margin-top:6px">Cálculo: ${Q(Number(x.sold))} − ${Q(Number(x.commission))} − ${Q(Number(x.prizes))} − ${Q(Number(x.entregas))} + ${Q(Number(x.pagos))} = ${s < 0 ? "−" : ""}${Q(Math.abs(s))}</div><div class="sub">Vendido liquidado ${Q(Number(x.sold))} · comisión ${Q(Number(x.commission))} · premios ${Q(Number(x.prizes))}</div><div class="sub">Entregas ${Q(Number(x.entregas))} · pagos al vendedor ${Q(Number(x.pagos))}</div><div class="sub">Pendiente de resultado: ${Q(Number(x.pending))}</div>` +
       (ad ? `<div class="row" style="margin-top:10px"><div><label>Movimiento</label><select data-k="${id}"><option value="entrega">Entrega del vendedor</option><option value="pago">Pago al vendedor</option></select></div><div><label>Monto (Q)</label><input data-a="${id}" inputmode="decimal"></div></div><div style="margin-top:8px"><input data-n="${id}" placeholder="Nota (opcional)" maxlength="120"></div><button class="go" data-reg="${id}" style="margin-top:8px">Registrar</button><div class="msg" data-m></div>` : "") +
       `<h2 style="font-size:15px;margin:12px 0 4px">Movimientos</h2>` +
       (mv.length ? mv.map((m) => `<div class="sub">${esc(m.entry_date)} · ${m.kind === "entrega" ? "Entrega" : "Pago"} · <b>${Q(Number(m.amount))}</b>${m.note ? " · " + esc(m.note) : ""}${ad ? ` <button class="x" data-dm="${esc(m.id)}" aria-label="Eliminar movimiento">×</button>` : ""}</div>`).join("") : '<div class="sub">Sin movimientos.</div>') + "</div>";
@@ -695,7 +694,7 @@ function drawsFormFill(d) {
   editingDraw = d ? d.id : null;
   $("dName").value = d ? d.lottery : ""; $("dTime").value = d ? t5(d.draw_time) : "";
   document.querySelectorAll("[data-dy]").forEach((c) => (c.checked = !!d && d.days.includes(+c.getAttribute("data-dy"))));
-  $("dLim").value = d && d.number_limit ? Number(d.number_limit) : "";
+  $("dLim").value = d && d.number_limit ? Number(d.number_limit).toFixed(2) : "";
   $("dTitle").textContent = d ? "Editar sorteo" : "Agregar sorteo"; $("dCancel").classList.toggle("hide", !d); $("dMsg").textContent = "";
 }
 function drawsList() {
@@ -799,6 +798,15 @@ $("cfgBox").addEventListener("click", async (e) => {
     const { error } = await sb.from("settings").update({ closed_through: null }).eq("id", 1);
     if (error) return cmsg("No se pudo reabrir.", 1);
     await cfgShow(); cmsg("Todos los periodos quedaron abiertos.");
+  }
+});
+
+// Montos: al salir del campo se completan a 2 decimales (25 -> 25.00)
+document.addEventListener("focusout", (e) => {
+  const t = e.target;
+  if (t && t.matches && t.matches("input[data-money],input[data-a]")) {
+    const v = parseFloat(String(t.value).replace(",", "."));
+    if (isFinite(v) && t.value.trim() !== "") t.value = v.toFixed(2);
   }
 });
 
